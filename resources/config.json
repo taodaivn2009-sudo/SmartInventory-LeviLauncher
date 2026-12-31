@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "general": {
+    "enabled": true,
+    "language": "en_US",
+    "hudNotifications": true,
+    "debugLogging": false
+  },
+  "autoTool": {
+    "enabled": true,
+    "activationMode": 0,
+    "selectionMode": 0,
+    "searchScope": 0,
+    "switchBack": true,
+    "switchBackDelayMs": 200,
+    "useEmptyHand": false,
+    "protectSword": true,
+    "autoWeapon": false
+  },
+  "autoRefill": {
+    "autoRefillEnabled": true,
+    "refillConsumableContainers": true,
+    "refillEmptyBuckets": false,
+    "toolSaveEnabled": true,
+    "toolSaveMinDurability": 10,
+    "toolSaveMinPercent": 0.05,
+    "preferSmallestStack": true,
+    "refillCooldownTicks": 3
+  },
+  "shulker": {
+    "enabled": true,
+    "previewEnabled": true,
+    "openInInventory": true,
+    "searchEnabled": true,
+    "allowAutoToolSearch": true,
+    "showItemMetadata": true
+  },
+  "advanced": {
+    "transactionTimeoutMs": 2000,
+    "switchingCooldownMs": 50,
+    "protectedHotbarMask": 0,
+    "diagnosticLogging": false
+  }
+}

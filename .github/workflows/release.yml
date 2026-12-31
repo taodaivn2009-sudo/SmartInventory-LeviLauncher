@@ -1,0 +1,122 @@
+name: Release Smart Inventory
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "28.2.13676358"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version & tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install build utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build zip unzip binutils
+
+      - name: Run mandatory unit & integration tests
+        run: |
+          cmake -S . -B build-host -G Ninja -DCMAKE_BUILD_TYPE=Release -DSMARTINV_BUILD_TESTS=ON -DSMARTINV_BUILD_NATIVE_MOD=OFF
+          cmake --build build-host --parallel
+          ctest --test-dir build-host --output-on-failure
+
+      - name: Setup Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}"
+
+      - name: Build ARM64-v8a Release
+        run: |
+          cmake -S . -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/${NDK_VERSION}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared
+          cmake --build build-android --target pack --parallel
+
+      - name: Package & Verify LeviPack
+        run: |
+          chmod +x packaging/package_levipack.sh
+          ./packaging/package_levipack.sh build-android dist "${{ steps.meta.outputs.version }}"
+
+      - name: Upload CI Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-inventory-release-${{ steps.meta.outputs.tag }}
+          path: dist/
+          retention-days: 1
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          NOTES_FILE="release_notes.md"
+          cat > "${NOTES_FILE}" <<EOF
+          ## Smart Inventory ${TAG} (Pre-Release)
+
+          - **Minecraft Bedrock Target**: \`1.26.71.1\` (\`ARM64-v8a\`)
+          - **Launcher**: LeviLauncher Android (Preloader SDK)
+          - **Build & Host Unit/Integration Tests**: PASS (5 test suites)
+          - **In-Game Runtime / Multiplayer Tests**: NOT TESTED (requires physical Android device with LeviLauncher + MC 1.26.71.1)
+
+          ### Verified & Unsupported Capabilities
+          - **Shared Inventory Engine (Zero Item Loss / Zero Duplication)**: Implemented and verified in host unit/integration tests.
+          - **Inventory Shulker**: **Capability A (Read Only)** supported via synced NBT \`Items\` reading. **Capability B (Read and Write)** is **UNSUPPORTED** in vanilla Minecraft Bedrock 1.26.71.1 protocol and is intentionally disabled.
+          - **Gameplay-time Hotbar Switch & Outside-Container Slot Swap**: Guarded behind \`VersionAdapter\` capability flags; disabled safely until exact 1.26.71.1 native mutation RVAs are statically verified from \`libminecraftpe.so\`.
+
+          ### SHA256 Checksums
+          \`\`\`
+          $(cat dist/SmartInventory.levipack.sha256)
+          \`\`\`
+
+          See [CHANGELOG.md](CHANGELOG.md) and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for full details.
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist/SmartInventory.levipack \
+              "dist/SmartInventory-v${VERSION}-MC1.26.71.1-arm64.levipack" \
+              dist/libSmartInventory.so \
+              dist/SmartInventory.levipack.sha256 \
+              dist/build-info.json \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              dist/SmartInventory.levipack \
+              "dist/SmartInventory-v${VERSION}-MC1.26.71.1-arm64.levipack" \
+              dist/libSmartInventory.so \
+              dist/SmartInventory.levipack.sha256 \
+              dist/build-info.json \
+              --title "Smart Inventory ${TAG} (MC 1.26.71.1 ARM64)" \
+              --notes-file "${NOTES_FILE}" \
+              --prerelease
+          fi

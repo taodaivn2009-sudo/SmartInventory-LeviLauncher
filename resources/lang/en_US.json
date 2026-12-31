@@ -1,0 +1,11 @@
+{
+  "mod.name": "Smart Inventory",
+  "autotool.name": "Auto Tool",
+  "autorefill.name": "Auto Refill",
+  "autorefill.toolsave": "Tool Save",
+  "shulker.name": "Inventory Shulker",
+  "autorefill.smallest_stack": "Prefer Smallest Stack",
+  "autorefill.buckets": "Refill Empty Buckets",
+  "shulker.read_only": "Read Only",
+  "status.unsupported": "Unsupported"
+}

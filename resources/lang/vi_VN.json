@@ -1,0 +1,11 @@
+{
+  "mod.name": "Smart Inventory",
+  "autotool.name": "Tự đổi công cụ",
+  "autorefill.name": "Tự nạp vật phẩm",
+  "autorefill.toolsave": "Bảo vệ công cụ",
+  "shulker.name": "Shulker trong túi đồ",
+  "autorefill.smallest_stack": "Ưu tiên chồng nhỏ nhất",
+  "autorefill.buckets": "Tự nạp xô",
+  "shulker.read_only": "Chỉ xem",
+  "status.unsupported": "Không được hỗ trợ"
+}

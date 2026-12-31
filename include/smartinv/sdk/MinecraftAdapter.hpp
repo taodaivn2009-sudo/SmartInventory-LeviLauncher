@@ -1,0 +1,43 @@
+#pragma once
+
+#include "smartinv/inventory/TransactionManager.hpp"
+#include "smartinv/sdk/InventoryAdapter.hpp"
+#include "smartinv/sdk/VersionAdapter.hpp"
+
+#include <mutex>
+
+namespace smartinv::sdk {
+
+class MinecraftAdapter : public inventory::IInventoryTransactionBackend {
+public:
+    MinecraftAdapter();
+
+    bool initialize();
+    void shutdown();
+
+    void updateCurrentLocalPlayer(void* localPlayer, uint64_t tick);
+    void updateActiveContainerScreen(void* screen);
+    void clearSessionState();
+
+    [[nodiscard]] const ResolvedSymbols& symbols() const noexcept { return mSymbols; }
+    [[nodiscard]] const RuntimeCapabilities& capabilities() const noexcept { return mCapabilities; }
+    [[nodiscard]] const InventoryAdapter& inventoryAdapter() const noexcept { return mInventoryAdapter; }
+
+    // IInventoryTransactionBackend
+    [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;
+    [[nodiscard]] bool canExecuteSlotOperation(const inventory::SlotOperation& op) const noexcept override;
+    [[nodiscard]] bool readAuthoritativeSnapshot(inventory::InventorySnapshot& out) override;
+    [[nodiscard]] bool executeOperation(const inventory::SlotOperation& op) override;
+
+private:
+    mutable std::mutex mMutex;
+    ResolvedSymbols mSymbols{};
+    RuntimeCapabilities mCapabilities{};
+    InventoryAdapter mInventoryAdapter;
+    void* mLocalPlayer = nullptr;
+    void* mActiveScreen = nullptr;
+    uint64_t mLastTick = 0;
+    uint64_t mRevision = 0;
+};
+
+} // namespace smartinv::sdk
