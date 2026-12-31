@@ -2,6 +2,14 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.6] - 2026-12-31 (Pre-Release)
+
+### Fixed (Full Native Hook ABI Audit)
+- **Crash on Attacking Mobs (`GameMode::attack`)**: Moved hook target from the 12-byte tail-call wrapper `0x0f9c279c` (whose 16-byte ARM64 trampoline overwrote the prologue of `GameMode::_attack`) to **`GameMode::_attack` (`0x0f9c27a8`)** with the exact 4-argument ABI `bool (void*, void*, bool, void*)`.
+- **`GameMode::useItem` (`0x0f9c5bac`) ABI**: Fixed missing 3rd argument (`w2`) in `detourUseItem`.
+- **`GameMode::useItemOn` (`0x0f9c4d1c`) ABI**: Fixed missing 7th & 8th arguments (`x6`, `w7`) and preserved full `uint32_t` `InteractionResult` return value in `w0`.
+- **Null-Player & Performance Guard**: Added `LocalPlayer*` capture from `GameMode + 0x08` in `detourContinueDestroy` and early-out config guard in `ModuleManager::onUseItem`.
+
 ## [1.0.5] - 2026-12-31 (Pre-Release)
 
 ### Improved

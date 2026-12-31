@@ -67,7 +67,8 @@ struct VersionOffsets {
     VerifiedTarget gameModeStopDestroyBlock{0x0f9c3d58, 0xf9000bf3a9be7bfdULL, 0xf9402508f9400008ULL};
     VerifiedTarget gameModeUseItem{0x0f9c5bac, 0xa9015ffca9bc7bfdULL, 0xaa0003f4d53bd057ULL};
     VerifiedTarget gameModeUseItemOn{0x0f9c4d1c, 0xa9016ffca9ba7bfdULL, 0xd11503ff910003fdULL};
-    VerifiedTarget gameModeAttack{0x0f9c279c, 0x52800022aa0203e3ULL, 0xa91b57f6a91a5ff8ULL};
+    // GameMode::_attack (0x0f9c27a8) — NOT the 12-byte wrapper GameMode::attack (0x0f9c279c)!
+    VerifiedTarget gameModeAttack{0x0f9c27a8, 0xa9187bfdd10743ffULL, 0xd53bd058910603fdULL};
     VerifiedTarget localPlayerChangeDimension{0x0a5006b0, 0xa90a7bfdd10403ffULL, 0x910283fda90f4ff4ULL};
     VerifiedTarget containerScreenTick{0x0921d77c, 0xfd002be8d102c3ffULL, 0x910183fda90a4ff4ULL};
     VerifiedTarget containerTakeAll{0x0921e9c8, 0xa9037bfdd101c3ffULL, 0x2a0203f4d53bd057ULL};

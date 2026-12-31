@@ -95,6 +95,10 @@ bool detourContinueDestroy(void* gm, const void* blockPos, uint8_t face, const v
     // Switch tool BEFORE game continues breaking a new block in continuous mining
     if (gCallbacks && gCallbacks->onContinueDestroyBlock && gm && blockPos) {
         const uint64_t tick = gTickCounter.load(std::memory_order_relaxed);
+        if (gAdapter) {
+            void* player = *reinterpret_cast<void* const*>(static_cast<const unsigned char*>(gm) + sdk::VersionAdapter::offsets().gameModePlayer);
+            if (player) gAdapter->updateCurrentLocalPlayer(player, tick);
+        }
         try { gCallbacks->onContinueDestroyBlock(gm, blockPos, face, tick); } catch (...) {}
     }
     return reinterpret_cast<bool (*)(void*, const void*, uint8_t, const void*, bool&)>(gOrigContinueDestroy)(
@@ -109,28 +113,34 @@ void detourStopDestroy(void* gm, const void* blockPos) {
     }
 }
 
-bool detourUseItem(void* gm, void* itemStack) {
-    const bool ok = reinterpret_cast<bool (*)(void*, void*)>(gOrigUseItem)(gm, itemStack);
+// Verified 1.26.71.1 ARM64 ABI: GameMode::useItem uses x0, x1, w2
+bool detourUseItem(void* gm, void* itemStack, int arg2) {
+    const bool ok = reinterpret_cast<bool (*)(void*, void*, int)>(gOrigUseItem)(gm, itemStack, arg2);
     if (ok && gCallbacks && gCallbacks->onUseItem) {
         try { gCallbacks->onUseItem(); } catch (...) {}
     }
     return ok;
 }
 
-bool detourUseItemOn(void* gm, void* itemStack, const void* blockPos, uint8_t face, const void* clickPos, const void* block) {
-    const bool ok = reinterpret_cast<bool (*)(void*, void*, const void*, uint8_t, const void*, const void*)>(gOrigUseItemOn)(
-        gm, itemStack, blockPos, face, clickPos, block);
-    if (ok && gCallbacks && gCallbacks->onUseItemOn) {
+// Verified 1.26.71.1 ARM64 ABI: GameMode::useItemOn uses all 8 arg regs x0..x7 and returns InteractionResult (uint32_t) in w0
+uint32_t detourUseItemOn(
+    void* gm, void* itemStack, const void* blockPos, uint8_t face,
+    const void* clickPos, uint32_t arg5, const void* arg6, uint32_t arg7) {
+    const uint32_t result = reinterpret_cast<uint32_t (*)(
+        void*, void*, const void*, uint8_t, const void*, uint32_t, const void*, uint32_t)>(gOrigUseItemOn)(
+        gm, itemStack, blockPos, face, clickPos, arg5, arg6, arg7);
+    if (result != 0 && gCallbacks && gCallbacks->onUseItemOn) {
         try { gCallbacks->onUseItemOn(); } catch (...) {}
     }
-    return ok;
+    return result;
 }
 
-bool detourAttack(void* gm, void* entity) {
+// Verified 1.26.71.1 ARM64 ABI: GameMode::_attack (0x0f9c27a8) uses x0, x1, w2, x3
+bool detourAttack(void* gm, void* entity, bool isMelee, void* arg3) {
     if (gCallbacks && gCallbacks->onAttack && gm && entity) {
         try { gCallbacks->onAttack(); } catch (...) {}
     }
-    return reinterpret_cast<bool (*)(void*, void*)>(gOrigAttack)(gm, entity);
+    return reinterpret_cast<bool (*)(void*, void*, bool, void*)>(gOrigAttack)(gm, entity, isMelee, arg3);
 }
 
 void detourChangeDimension(void* localPlayer, void* changeReq) {

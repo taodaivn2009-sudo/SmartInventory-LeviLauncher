@@ -79,6 +79,9 @@ void ModuleManager::onStopDestroyBlock(uint64_t tick) {
 }
 
 void ModuleManager::onUseItem(bool isOffhand, events::ConsumptionAction action) {
+    const auto cfg = getConfig();
+    if (!cfg.general.enabled || !cfg.autoRefill.autoRefillEnabled) return;
+
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
