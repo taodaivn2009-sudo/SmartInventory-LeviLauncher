@@ -39,8 +39,17 @@ bool isInExecutableSegment(const dl_phdr_info* info, uintptr_t rva) noexcept {
 void* verifyRva(const dl_phdr_info* info, VerifiedTarget target) noexcept {
     if (!target.rva || !isInExecutableSegment(info, target.rva)) return nullptr;
     auto* ptr = reinterpret_cast<void*>(info->dlpi_addr + target.rva);
-    if (readUnaligned<uint64_t>(ptr, 0) != target.expectedPrologue) return nullptr;
-    return ptr;
+    // Match either the original prologue (+0x00) OR the post-trampoline word (+0x18)
+    // so hook chaining works when another Preloader mod (e.g. BedrockTools) hooked the function first.
+    if (readUnaligned<uint64_t>(ptr, 0) == target.expectedPrologue) {
+        return ptr;
+    }
+    if (target.expectedPostPrologue != 0 &&
+        isInExecutableSegment(info, target.rva + 0x18) &&
+        readUnaligned<uint64_t>(ptr, 0x18) == target.expectedPostPrologue) {
+        return ptr;
+    }
+    return nullptr;
 }
 
 int locateMinecraftPhdr(dl_phdr_info* info, size_t, void* dst) {

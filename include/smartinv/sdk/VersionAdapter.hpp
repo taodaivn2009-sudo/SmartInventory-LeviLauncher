@@ -18,6 +18,7 @@ inline constexpr std::array<unsigned char, 20> kExpectedBuildId_1_26_71_1 = {
 struct VerifiedTarget {
     uintptr_t rva = 0;
     uint64_t expectedPrologue = 0;
+    uint64_t expectedPostPrologue = 0; // Bytes at +0x18 (unaffected by 16-byte ARM64 hook trampolines)
 };
 
 struct VersionOffsets {
@@ -48,31 +49,31 @@ struct VersionOffsets {
     size_t nbtNodeNumericValue = 0x40;
     size_t nbtNodeType = 0x60;
 
-    // Verified function RVAs + 64-bit prologues for 1.26.71.1 ARM64
-    VerifiedTarget localPlayerNormalTick{0x0a4f8d0c, 0xa9017bfdfc190fe8ULL};
-    VerifiedTarget playerInventorySelectSlot{0x0fb024c4, 0xa90167fca9bb7bfdULL};
-    VerifiedTarget actorGetDimensionBlockSource{0x0f585cfc, 0xa9014ff4a9be7bfdULL};
-    VerifiedTarget actorGetOffhandSlot{0x0f59eb58, 0x910003fda9bf7bfdULL};
-    VerifiedTarget blockSourceGetBlock{0x0fcc5b6c, 0xa9017bfdd10103ffULL};
-    VerifiedTarget blockIsAir{0x103a490c, 0x17fc52cdf9403400ULL};
-    VerifiedTarget blockGetDestroySpeed{0x103a5134, 0x141118179101e000ULL};
-    VerifiedTarget hashedStringGetStringView{0x1364d410, 0xa9027bfdd10103ffULL};
-    VerifiedTarget itemGetMaxDamage{0x0fff3108, 0xb40000c8f9400408ULL};
-    VerifiedTarget itemStackBaseGetDamageValue{0x119a55d0, 0xd65f03c079404000ULL};
-    VerifiedTarget itemStackBaseGetRawNameId{0x10010420, 0xa9027bfdd10143ffULL};
-    VerifiedTarget itemGetDescriptionId{0x0ffec8f8, 0xd65f03c091024000ULL};
-    VerifiedTarget gameModeStartDestroyBlock{0x0f9c2b40, 0xa9017bfdd10183ffULL};
-    VerifiedTarget gameModeContinueDestroyBlock{0x0f9c3464, 0x6d0723e9d10383ffULL};
-    VerifiedTarget gameModeStopDestroyBlock{0x0f9c3d58, 0xf9000bf3a9be7bfdULL};
-    VerifiedTarget gameModeUseItem{0x0f9c5bac, 0xa9015ffca9bc7bfdULL};
-    VerifiedTarget gameModeUseItemOn{0x0f9c4d1c, 0xa9016ffca9ba7bfdULL};
-    VerifiedTarget gameModeAttack{0x0f9c279c, 0x52800022aa0203e3ULL};
-    VerifiedTarget localPlayerChangeDimension{0x0a5006b0, 0xa90a7bfdd10403ffULL};
-    VerifiedTarget containerScreenTick{0x0921d77c, 0xfd002be8d102c3ffULL};
-    VerifiedTarget containerTakeAll{0x0921e9c8, 0xa9037bfdd101c3ffULL};
-    VerifiedTarget containerPlaceAll{0x0921ecf0, 0xa90c7bfdd10403ffULL};
-    VerifiedTarget containerLeave{0x0921e280, 0xf9000bf3a9be7bfdULL};
-    VerifiedTarget containerTryExit{0x09dd8604, 0xa9097bfdd10303ffULL};
+    // Verified function RVAs + 64-bit prologues (+0x00) & post-trampoline words (+0x18) for 1.26.71.1 ARM64
+    VerifiedTarget localPlayerNormalTick{0x0a4f8d0c, 0xa9017bfdfc190fe8ULL, 0x910043fda9064ff4ULL};
+    VerifiedTarget playerInventorySelectSlot{0x0fb024c4, 0xa90167fca9bb7bfdULL, 0xd53bd056d109c3ffULL};
+    VerifiedTarget actorGetDimensionBlockSource{0x0f585cfc, 0xa9014ff4a9be7bfdULL, 0xaa0003f4f940f273ULL};
+    VerifiedTarget actorGetOffhandSlot{0x0f59eb58, 0x910003fda9bf7bfdULL, 0xa8c17bfd52800021ULL};
+    VerifiedTarget blockSourceGetBlock{0x0fcc5b6c, 0xa9017bfdd10103ffULL, 0xf90007e8f94016c8ULL};
+    VerifiedTarget blockIsAir{0x103a490c, 0x17fc52cdf9403400ULL, 0xf9403408d65f03c0ULL};
+    VerifiedTarget blockGetDestroySpeed{0x103a5134, 0x141118179101e000ULL, 0xaa0103f39101e000ULL};
+    VerifiedTarget hashedStringGetStringView{0x1364d410, 0xa9027bfdd10103ffULL, 0xb9402009f81f83a9ULL};
+    VerifiedTarget itemGetMaxDamage{0x0fff3108, 0xb40000c8f9400408ULL, 0x2a1f03e0d61f0020ULL};
+    VerifiedTarget itemStackBaseGetDamageValue{0x119a55d0, 0xd65f03c079404000ULL, 0xa9bd7bfdb40002a8ULL};
+    VerifiedTarget itemStackBaseGetRawNameId{0x10010420, 0xa9027bfdd10143ffULL, 0xf94016a8aa0803f3ULL};
+    VerifiedTarget itemGetDescriptionId{0x0ffec8f8, 0xd65f03c091024000ULL, 0x94d982bfaa0803f3ULL};
+    VerifiedTarget gameModeStartDestroyBlock{0x0f9c2b40, 0xa9017bfdd10183ffULL, 0xd53bd059910043fdULL};
+    VerifiedTarget gameModeContinueDestroyBlock{0x0f9c3464, 0x6d0723e9d10383ffULL, 0xa90d4ff4a90c57f6ULL};
+    VerifiedTarget gameModeStopDestroyBlock{0x0f9c3d58, 0xf9000bf3a9be7bfdULL, 0xf9402508f9400008ULL};
+    VerifiedTarget gameModeUseItem{0x0f9c5bac, 0xa9015ffca9bc7bfdULL, 0xaa0003f4d53bd057ULL};
+    VerifiedTarget gameModeUseItemOn{0x0f9c4d1c, 0xa9016ffca9ba7bfdULL, 0xd11503ff910003fdULL};
+    VerifiedTarget gameModeAttack{0x0f9c279c, 0x52800022aa0203e3ULL, 0xa91b57f6a91a5ff8ULL};
+    VerifiedTarget localPlayerChangeDimension{0x0a5006b0, 0xa90a7bfdd10403ffULL, 0x910283fda90f4ff4ULL};
+    VerifiedTarget containerScreenTick{0x0921d77c, 0xfd002be8d102c3ffULL, 0x910183fda90a4ff4ULL};
+    VerifiedTarget containerTakeAll{0x0921e9c8, 0xa9037bfdd101c3ffULL, 0x2a0203f4d53bd057ULL};
+    VerifiedTarget containerPlaceAll{0x0921ecf0, 0xa90c7bfdd10403ffULL, 0x2a0203f4d53bd057ULL};
+    VerifiedTarget containerLeave{0x0921e280, 0xf9000bf3a9be7bfdULL, 0x9423f5ad2a1f03e1ULL};
+    VerifiedTarget containerTryExit{0x09dd8604, 0xa9097bfdd10303ffULL, 0xf9401688aa0003f3ULL};
     uintptr_t gameCursorRva = 0x141b0030;
 };
 

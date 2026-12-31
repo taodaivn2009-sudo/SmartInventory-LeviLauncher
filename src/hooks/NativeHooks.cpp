@@ -81,6 +81,10 @@ bool detourStartDestroy(void* gm, const void* blockPos, uint8_t face, bool& hasD
     // Switch tool BEFORE game starts breaking block (Requirement 6)
     if (gCallbacks && gCallbacks->onStartDestroyBlock && gm && blockPos) {
         const uint64_t tick = gTickCounter.load(std::memory_order_relaxed);
+        if (gAdapter) {
+            void* player = *reinterpret_cast<void* const*>(static_cast<const unsigned char*>(gm) + sdk::VersionAdapter::offsets().gameModePlayer);
+            if (player) gAdapter->updateCurrentLocalPlayer(player, tick);
+        }
         try { gCallbacks->onStartDestroyBlock(gm, blockPos, face, tick); } catch (...) {}
     }
     return reinterpret_cast<bool (*)(void*, const void*, uint8_t, bool&)>(gOrigStartDestroy)(

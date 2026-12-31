@@ -2,6 +2,11 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.3] - 2026-12-31 (Pre-Release)
+
+### Fixed
+- **Multi-Mod Hook Chaining Compatibility (e.g. alongside BedrockTools)**: `VersionAdapter::verifyRva` previously checked only the first 8 bytes at `+0x00`, which are overwritten by a 16-byte ARM64 trampoline whenever another Preloader mod hooks `LocalPlayer::normalTick` or `GameMode::startDestroyBlock` first — causing SmartInventory to skip installing those hooks. `verifyRva` now verifies either `+0x00` OR the unaffected post-trampoline 8-byte word at `+0x18` (after GNU Build-ID verification), allowing safe hook chaining alongside BedrockTools and other LeviLauncher mods.
+
 ## [1.0.2] - 2026-12-31 (Pre-Release)
 
 ### Fixed
