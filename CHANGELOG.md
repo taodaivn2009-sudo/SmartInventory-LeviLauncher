@@ -2,6 +2,12 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.5] - 2026-12-31 (Pre-Release)
+
+### Improved
+- **Full Minecraft Bedrock 1.26.71.1 Block Classification**: Expanded `BlockClassifier` and `BlockAdapter` to cover all Bedrock block families & legacy/flattened IDs including all stone/brick/deepslate/tuff/copper/mud_brick/resin_brick stairs, slabs & walls; all wood families (`oak` through `pale_oak`, `bamboo`, `cherry`, `mangrove`, `crimson`, `warped`) doors, trapdoors, stairs, slabs, buttons & pressure plates; `lit_furnace`/`lit_blast_furnace`/`lit_smoker`/`lit_redstone_ore`/`lit_deepslate_redstone_ore`; `iron_bars`, `lantern`, `chain`, `hopper`, `crafter`, `spawner`, `shulker_box`, `top_snow`, `suspicious_sand`/`suspicious_gravel`, `dirt_with_roots`, `creaking_heart`, `pale_moss_*`, `pale_oak_leaves`, and full harvest-tier rules.
+- Added `ComprehensiveBedrockBlockCoverage` unit test verifying 30+ Bedrock block variants.
+
 ## [1.0.4] - 2026-12-31 (Pre-Release)
 
 ### Changed

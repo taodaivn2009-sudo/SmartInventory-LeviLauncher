@@ -182,6 +182,48 @@ SMARTINV_TEST(ToolSaveRespectGuiGuardAndNullPlayer) {
     CHECK(!rNull.switched);
 }
 
+SMARTINV_TEST(ComprehensiveBedrockBlockCoverage) {
+    BlockClassifier bc;
+    // Pickaxe blocks previously missing or Bedrock-specific
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:lit_furnace")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:cobblestone_stairs")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:stone_brick_slab")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:deepslate_tile_wall")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:waxed_oxidized_copper_bulb")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:iron_bars")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:lantern")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:hopper")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:crafter")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:red_shulker_box")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:lit_deepslate_redstone_ore")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:mud_brick_stairs")).primary == PreferredToolKind::Pickaxe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:tuff_bricks")).primary == PreferredToolKind::Pickaxe);
+
+    // Axe blocks across all wood families & Bedrock names
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:spruce_door")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:bamboo_trapdoor")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:dark_oak_slab")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:pale_oak_log")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:creaking_heart")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:crimson_stairs")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:ladder")).primary == PreferredToolKind::Axe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:trapdoor")).primary == PreferredToolKind::Axe);
+
+    // Shovel blocks (Bedrock-specific + concrete powder disambiguation)
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:top_snow")).primary == PreferredToolKind::Shovel);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:suspicious_gravel")).primary == PreferredToolKind::Shovel);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:dirt_with_roots")).primary == PreferredToolKind::Shovel);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:blue_concrete_powder")).primary == PreferredToolKind::Shovel);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:blue_concrete")).primary == PreferredToolKind::Pickaxe);
+
+    // Hoe & Shears blocks
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:pale_moss_block")).primary == PreferredToolKind::Hoe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:pale_oak_leaves")).primary == PreferredToolKind::Hoe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:moss_carpet")).primary == PreferredToolKind::Hoe);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:red_carpet")).primary == PreferredToolKind::Shears);
+    CHECK(bc.classify(sdk::BlockAdapter::inferFromBlockId("minecraft:tallgrass")).primary == PreferredToolKind::Shears);
+}
+
 int main() {
     return runAllTests("SmartAutoToolTest");
 }
