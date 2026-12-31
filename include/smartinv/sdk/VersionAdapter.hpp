@@ -56,7 +56,7 @@ struct VersionOffsets {
     VerifiedTarget blockSourceGetBlock{0x0fcc5b6c, 0xa9017bfdd10103ffULL};
     VerifiedTarget blockIsAir{0x103a490c, 0x17fc52cdf9403400ULL};
     VerifiedTarget blockGetDestroySpeed{0x103a5134, 0x141118179101e000ULL};
-    VerifiedTarget hashedStringGetStringView{0x1364db14, 0xa9027bfdd10103ffULL};
+    VerifiedTarget hashedStringGetStringView{0x1364d410, 0xa9027bfdd10103ffULL};
     VerifiedTarget itemGetMaxDamage{0x0fff3108, 0xb40000c8f9400408ULL};
     VerifiedTarget itemStackBaseGetDamageValue{0x119a55d0, 0xd65f03c079404000ULL};
     VerifiedTarget itemStackBaseGetRawNameId{0x10010420, 0xa9027bfdd10143ffULL};

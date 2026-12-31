@@ -2,6 +2,11 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.2] - 2026-12-31 (Pre-Release)
+
+### Fixed
+- **Smart Auto Tool Block Name Resolution**: Fixed `HashedString::getStringView` RVA from `0x1364db14` (`c_str()`, returning only `x0`) to verified **`0x1364d410`** (`getStringView()`, returning `{x0=data, x1=size}` as called by `ItemStackBase::getRawNameId` at `0x10010474`). Previously `rawName.size()` read garbage in `x1` and caused `readBlockContextFromGameMode` to return `false` on every block break.
+
 ## [1.0.1] - 2026-12-31 (Pre-Release)
 
 ### Fixed & Verified (MC 1.26.71.1 ARM64 `libminecraftpe.so`, Build-ID `fe42af0577971740c92ff18cd32978ef4287d824`)

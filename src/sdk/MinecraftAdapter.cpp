@@ -110,6 +110,7 @@ bool MinecraftAdapter::readBlockContextFromGameMode(
     }
 
     out = BlockAdapter::inferFromBlockId(rawName);
+    utils::Logger::debug("readBlockContextFromGameMode: block=%s", out.blockId.c_str());
     if (mSymbols.blockGetDestroySpeed) {
         using GetHardnessFn = float (*)(const void*);
         const float hardness = reinterpret_cast<GetHardnessFn>(mSymbols.blockGetDestroySpeed)(block);
