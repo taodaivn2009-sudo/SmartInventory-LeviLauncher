@@ -38,11 +38,34 @@ bool Lifecycle::onEnable(const std::string& modId, const std::filesystem::path& 
     cbs.onLocalPlayerTick = [this](void*, uint64_t tick) {
         if (mModules) mModules->onPlayerTick(tick);
     };
-    cbs.onStopDestroyBlock = [this]() {
-        if (mModules) mModules->onStopDestroyBlock(0);
+    cbs.onStartDestroyBlock = [this](void* gm, const void* blockPos, uint8_t, uint64_t) {
+        if (!mModules) return;
+        sdk::BlockContext block{};
+        if (mAdapter.readBlockContextFromGameMode(gm, blockPos, block)) {
+            mModules->onStartDestroyBlock(block);
+        }
+    };
+    cbs.onContinueDestroyBlock = [this](void* gm, const void* blockPos, uint8_t, uint64_t) {
+        if (!mModules) return;
+        sdk::BlockContext block{};
+        if (mAdapter.readBlockContextFromGameMode(gm, blockPos, block)) {
+            mModules->onStartDestroyBlock(block);
+        }
+    };
+    cbs.onStopDestroyBlock = [this](uint64_t tick) {
+        if (mModules) mModules->onStopDestroyBlock(tick);
     };
     cbs.onUseItem = [this]() {
         if (mModules) mModules->onUseItem(false, events::ConsumptionAction::ItemUse);
+    };
+    cbs.onUseItemOn = [this]() {
+        if (mModules) mModules->onUseItem(false, events::ConsumptionAction::PlaceBlock);
+    };
+    cbs.onAttack = [this]() {
+        if (mModules) {
+            mModules->onPlayerAttack(false, false);
+            mModules->onUseItem(false, events::ConsumptionAction::Attack);
+        }
     };
     cbs.onDimensionChange = [this]() {
         if (mModules) mModules->onLifecycleReset();

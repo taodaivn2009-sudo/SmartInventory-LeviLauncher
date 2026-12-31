@@ -89,9 +89,10 @@ jobs:
           - **In-Game Runtime / Multiplayer Tests**: NOT TESTED (requires physical Android device with LeviLauncher + MC 1.26.71.1)
 
           ### Verified & Unsupported Capabilities
+          - **Smart Auto Tool (MC 1.26.71.1 ARM64)**: Verified `PlayerInventory::selectSlot` (`0x0fb024c4`, syncs via `MobEquipmentPacket`), `mSelected` (`+0x10`), `BlockSource::getBlock` (`0x0fcc5b6c`), `Block::mLegacyBlock` (`+0x68`), `HashedString::getStringView` (`0x1364db14`), and `GameMode::startDestroyBlock` / `continueDestroyBlock` / `stopDestroyBlock` hooks.
           - **Shared Inventory Engine (Zero Item Loss / Zero Duplication)**: Implemented and verified in host unit/integration tests.
           - **Inventory Shulker**: **Capability A (Read Only)** supported via synced NBT \`Items\` reading. **Capability B (Read and Write)** is **UNSUPPORTED** in vanilla Minecraft Bedrock 1.26.71.1 protocol and is intentionally disabled.
-          - **Gameplay-time Hotbar Switch & Outside-Container Slot Swap**: Guarded behind \`VersionAdapter\` capability flags; disabled safely until exact 1.26.71.1 native mutation RVAs are statically verified from \`libminecraftpe.so\`.
+          - **Outside-Container Gameplay Slot Swap (Auto Refill execution)**: Guarded behind \`canExecuteGameplaySlotTransaction = false\` until verified statically to preserve Zero Item Loss / Zero Duplication.
 
           ### SHA256 Checksums
           \`\`\`

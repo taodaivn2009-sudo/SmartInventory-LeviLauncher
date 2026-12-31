@@ -2,6 +2,18 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.1] - 2026-12-31 (Pre-Release)
+
+### Fixed & Verified (MC 1.26.71.1 ARM64 `libminecraftpe.so`, Build-ID `fe42af0577971740c92ff18cd32978ef4287d824`)
+- **Smart Auto Tool Active Switching**:
+  - Verified `PlayerInventory::selectSlot(int, ContainerID)` at RVA `0x0fb024c4` (prologue `0xa90167fca9bb7bfd`), which updates `mSelected` (`+0x10`) and dispatches `MobEquipmentPacket` for client-server synchronization.
+  - Verified `PlayerInventory::mSelected` (`+0x10`) and wired live hotbar slot reading in `InventoryAdapter::readPlayerInventory`.
+  - Verified `GameMode::mPlayer` (`+0x08`), `Actor::getDimensionBlockSource` (`0x0f585cfc`), `BlockSource::getBlock` (`0x0fcc5b6c`), `Block::mLegacyBlock` (`+0x68`), `BlockLegacy::mNameInfo.mFullName` (`+0xd0`), `HashedString::getStringView` (`0x1364db14`), `Block::isAir` (`0x103a490c`), and `Block::getDestroySpeed` (`0x103a5134`).
+  - Connected `GameMode::startDestroyBlock` (`0x0f9c2b40`), `GameMode::continueDestroyBlock` (`0x0f9c3464`), and `GameMode::stopDestroyBlock` (`0x0f9c3d58`) so tool switching executes **before** block destruction begins and Switch Back uses the real tick counter.
+  - Connected `GameMode::useItem` (`0x0f9c5bac`), `GameMode::useItemOn` (`0x0f9c4d1c`), and `GameMode::attack` (`0x0f9c279c`) for Auto Weapon and Auto Refill consumption evidence.
+  - Added manual hotbar slot change detection in `ModuleManager::onPlayerTick` so Switch Back immediately yields to player input.
+  - Enabled `canSelectHotbarSlot` and `canReadBlock` in `VersionAdapter` upon exact Build-ID + prologue verification; kept unverified outside-container gameplay slot swaps and Shulker Capability B safely guarded.
+
 ## [1.0.0] - 2026-12-31 (Pre-Release)
 
 ### Added

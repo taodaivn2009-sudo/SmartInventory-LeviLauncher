@@ -11,8 +11,9 @@ struct HookCallbacks {
     std::function<void(void* localPlayer, uint64_t tick)> onLocalPlayerTick;
     std::function<void(void* screen)> onContainerScreenOpenOrTick;
     std::function<void(void* screen)> onContainerScreenClose;
-    std::function<void(int x, int y, int z, uint8_t face)> onStartDestroyBlock;
-    std::function<void()> onStopDestroyBlock;
+    std::function<void(void* gameMode, const void* blockPos, uint8_t face, uint64_t tick)> onStartDestroyBlock;
+    std::function<void(void* gameMode, const void* blockPos, uint8_t face, uint64_t tick)> onContinueDestroyBlock;
+    std::function<void(uint64_t tick)> onStopDestroyBlock;
     std::function<void()> onUseItem;
     std::function<void()> onUseItemOn;
     std::function<void()> onAttack;

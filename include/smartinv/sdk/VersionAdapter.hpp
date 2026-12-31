@@ -23,6 +23,8 @@ struct VerifiedTarget {
 struct VersionOffsets {
     // Player / Inventory layout (verified 1.26.71.1 ARM64)
     size_t playerInventoryProxy = 0x5A8;
+    size_t playerInventorySelectedSlot = 0x10;         // int32_t mSelected (0..8)
+    size_t playerInventorySelectedContainerId = 0xB0;  // uint8_t mSelectedContainerId (0 = Inventory)
     size_t playerInventoryContainer = 0xB8;
     size_t fillingContainerItemsBegin = 0x140;
     size_t fillingContainerItemsEnd = 0x148;
@@ -34,6 +36,11 @@ struct VersionOffsets {
     size_t itemNumericId = 0x8A;
     size_t itemDescriptionId = 0x90;
 
+    // GameMode & Block layout (verified 1.26.71.1 ARM64)
+    size_t gameModePlayer = 0x08;            // Player* GameMode::mPlayer
+    size_t blockLegacyPtr = 0x68;            // const BlockLegacy* Block::mLegacyBlock
+    size_t blockLegacyFullName = 0xD0;       // HashedString BlockLegacy::mNameInfo.mFullName
+
     // CompoundTag / NBT tree layout (verified 1.26.71.1 ARM64)
     size_t compoundTagTreeRoot = 0x08;
     size_t compoundTagTreeEnd = 0x10;
@@ -41,8 +48,26 @@ struct VersionOffsets {
     size_t nbtNodeNumericValue = 0x40;
     size_t nbtNodeType = 0x60;
 
-    // Verified function RVAs + prologues for 1.26.71.1 ARM64
+    // Verified function RVAs + 64-bit prologues for 1.26.71.1 ARM64
     VerifiedTarget localPlayerNormalTick{0x0a4f8d0c, 0xa9017bfdfc190fe8ULL};
+    VerifiedTarget playerInventorySelectSlot{0x0fb024c4, 0xa90167fca9bb7bfdULL};
+    VerifiedTarget actorGetDimensionBlockSource{0x0f585cfc, 0xa9014ff4a9be7bfdULL};
+    VerifiedTarget actorGetOffhandSlot{0x0f59eb58, 0x910003fda9bf7bfdULL};
+    VerifiedTarget blockSourceGetBlock{0x0fcc5b6c, 0xa9017bfdd10103ffULL};
+    VerifiedTarget blockIsAir{0x103a490c, 0x17fc52cdf9403400ULL};
+    VerifiedTarget blockGetDestroySpeed{0x103a5134, 0x141118179101e000ULL};
+    VerifiedTarget hashedStringGetStringView{0x1364db14, 0xa9027bfdd10103ffULL};
+    VerifiedTarget itemGetMaxDamage{0x0fff3108, 0xb40000c8f9400408ULL};
+    VerifiedTarget itemStackBaseGetDamageValue{0x119a55d0, 0xd65f03c079404000ULL};
+    VerifiedTarget itemStackBaseGetRawNameId{0x10010420, 0xa9027bfdd10143ffULL};
+    VerifiedTarget itemGetDescriptionId{0x0ffec8f8, 0xd65f03c091024000ULL};
+    VerifiedTarget gameModeStartDestroyBlock{0x0f9c2b40, 0xa9017bfdd10183ffULL};
+    VerifiedTarget gameModeContinueDestroyBlock{0x0f9c3464, 0x6d0723e9d10383ffULL};
+    VerifiedTarget gameModeStopDestroyBlock{0x0f9c3d58, 0xf9000bf3a9be7bfdULL};
+    VerifiedTarget gameModeUseItem{0x0f9c5bac, 0xa9015ffca9bc7bfdULL};
+    VerifiedTarget gameModeUseItemOn{0x0f9c4d1c, 0xa9016ffca9ba7bfdULL};
+    VerifiedTarget gameModeAttack{0x0f9c279c, 0x52800022aa0203e3ULL};
+    VerifiedTarget localPlayerChangeDimension{0x0a5006b0, 0xa90a7bfdd10403ffULL};
     VerifiedTarget containerScreenTick{0x0921d77c, 0xfd002be8d102c3ffULL};
     VerifiedTarget containerTakeAll{0x0921e9c8, 0xa9037bfdd101c3ffULL};
     VerifiedTarget containerPlaceAll{0x0921ecf0, 0xa90c7bfdd10403ffULL};
@@ -60,6 +85,7 @@ struct RuntimeCapabilities {
     bool canReadItemNbt = false;
     bool canReadDurability = false;
     bool canHookGameMode = false;
+    bool canReadBlock = false;
     bool canReadShulkerNbt = false;
     bool canSelectHotbarSlot = false;
     bool canExecuteContainerTransaction = false;
@@ -74,6 +100,11 @@ struct ResolvedSymbols {
     bool buildIdMatched = false;
 
     void* localPlayerNormalTick = nullptr;
+    void* playerInventorySelectSlot = nullptr;
+    void* actorGetDimensionBlockSource = nullptr;
+    void* blockIsAir = nullptr;
+    void* blockGetDestroySpeed = nullptr;
+    void* hashedStringGetStringView = nullptr;
     void* containerScreenTick = nullptr;
     void* containerScreenGetItemStack = nullptr;
     void* containerScreenDtor = nullptr;
@@ -83,7 +114,7 @@ struct ResolvedSymbols {
     void* containerTryExit = nullptr;
     void* gameCursor = nullptr;
 
-    // Signature-resolved symbols (resolved via pl::memory::resolveSignatures)
+    // Verified direct-RVA / signature-resolved symbols
     void* actorGetOffhandSlot = nullptr;
     void* itemGetMaxDamage = nullptr;
     void* itemStackBaseGetDamageValue = nullptr;
@@ -93,6 +124,7 @@ struct ResolvedSymbols {
     void* itemStackFromTag = nullptr;
     void* itemStackDtor = nullptr;
     void* gameModeStartDestroyBlock = nullptr;
+    void* gameModeContinueDestroyBlock = nullptr;
     void* gameModeStopDestroyBlock = nullptr;
     void* gameModeUseItem = nullptr;
     void* gameModeUseItemOn = nullptr;

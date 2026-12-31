@@ -37,6 +37,14 @@ void ModuleManager::onPlayerTick(uint64_t tick) {
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
+    // Detect manual hotbar slot changes so Switch Back respects player control
+    const int curSlot = snap.player.selectedHotbarSlot;
+    if (mLastObservedHotbarSlot >= 0 && curSlot != mLastObservedHotbarSlot &&
+        !mTxManager.wasRecentInternalChange(tick, curSlot)) {
+        mAutoTool.onManualSlotSelected(curSlot);
+    }
+    mLastObservedHotbarSlot = curSlot;
+
     // Auto Tool switch-back tick
     if (cfg.autoTool.enabled) {
         mAutoTool.onTick(cfg, snap);
@@ -109,6 +117,7 @@ void ModuleManager::onManualAutoToolButton() {
 }
 
 void ModuleManager::onLifecycleReset() {
+    mLastObservedHotbarSlot = -1;
     mTxManager.onLifecycleReset();
     mAutoTool.onLifecycleReset();
     mAutoRefill.onLifecycleReset();

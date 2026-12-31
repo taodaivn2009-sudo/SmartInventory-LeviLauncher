@@ -189,6 +189,9 @@ bool InventoryAdapter::readPlayerInventory(const void* localPlayer, inventory::I
     const void* proxy = readField<const void*>(localPlayer, off.playerInventoryProxy);
     if (!isValidPtr(proxy)) return false;
 
+    const int32_t selectedSlot = readField<int32_t>(proxy, off.playerInventorySelectedSlot);
+    out.player.selectedHotbarSlot = (selectedSlot >= 0 && selectedSlot < inventory::kHotbarEnd) ? selectedSlot : 0;
+
     const void* container = readField<const void*>(proxy, off.playerInventoryContainer);
     if (!isValidPtr(container)) return false;
 

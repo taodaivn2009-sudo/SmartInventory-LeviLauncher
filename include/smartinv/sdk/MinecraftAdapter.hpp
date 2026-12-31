@@ -1,6 +1,7 @@
 #pragma once
 
 #include "smartinv/inventory/TransactionManager.hpp"
+#include "smartinv/sdk/BlockAdapter.hpp"
 #include "smartinv/sdk/InventoryAdapter.hpp"
 #include "smartinv/sdk/VersionAdapter.hpp"
 
@@ -22,6 +23,7 @@ public:
     [[nodiscard]] const ResolvedSymbols& symbols() const noexcept { return mSymbols; }
     [[nodiscard]] const RuntimeCapabilities& capabilities() const noexcept { return mCapabilities; }
     [[nodiscard]] const InventoryAdapter& inventoryAdapter() const noexcept { return mInventoryAdapter; }
+    [[nodiscard]] bool readBlockContextFromGameMode(void* gameMode, const void* blockPos, BlockContext& out) const;
 
     // IInventoryTransactionBackend
     [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;

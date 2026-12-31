@@ -50,6 +50,7 @@ private:
     ui::HudOverlay mHudOverlay;
 
     uint64_t mCurrentTick = 0;
+    int mLastObservedHotbarSlot = -1;
 };
 
 } // namespace smartinv::core
