@@ -2,6 +2,12 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.0.4] - 2026-12-31 (Pre-Release)
+
+### Changed
+- **Smart Auto Tool Switch Back Delay**: Increased default `switchBackDelayMs` from `200 ms` to **`5000 ms` (5 seconds)** of idle time after stopping block breaking, and expanded the Mod Menu slider range to `0–10000 ms`.
+- **Runtime Verification Note**: Smart Auto Tool hotbar switching confirmed working in-game on Minecraft Bedrock 1.26.71.1 ARM64 alongside BedrockTools.
+
 ## [1.0.3] - 2026-12-31 (Pre-Release)
 
 ### Fixed

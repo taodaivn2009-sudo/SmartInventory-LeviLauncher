@@ -123,7 +123,7 @@ bool ModMenuIntegration::registerModules(
             .config("switchBack", std::string(localization::tr("autotool.switchback")),
                     ConfigType::Toggle, config.autoTool.switchBack ? "true" : "false")
             .config("switchBackDelayMs", std::string(localization::tr("autotool.switchback_delay")),
-                    ConfigType::SliderInt, std::to_string(config.autoTool.switchBackDelayMs), "0", "2000")
+                    ConfigType::SliderInt, std::to_string(config.autoTool.switchBackDelayMs), "0", "10000")
             .config("useEmptyHand", std::string(localization::tr("autotool.empty_hand")),
                     ConfigType::Toggle, config.autoTool.useEmptyHand ? "true" : "false")
             .config("protectSword", std::string(localization::tr("autotool.protect_sword")),
@@ -144,7 +144,7 @@ bool ModMenuIntegration::registerModules(
                 } else if (key == "switchBack") {
                     config.autoTool.switchBack = parseBool(val);
                 } else if (key == "switchBackDelayMs") {
-                    config.autoTool.switchBackDelayMs = parseInt(val, 200);
+                    config.autoTool.switchBackDelayMs = parseInt(val, 5000);
                 } else if (key == "useEmptyHand") {
                     config.autoTool.useEmptyHand = parseBool(val);
                 } else if (key == "protectSword") {

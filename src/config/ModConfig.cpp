@@ -16,7 +16,7 @@ void ModConfig::sanitize() noexcept {
         schemaVersion = kCurrentConfigSchemaVersion;
     }
 
-    autoTool.switchBackDelayMs = std::clamp(autoTool.switchBackDelayMs, 0, 5000);
+    autoTool.switchBackDelayMs = std::clamp(autoTool.switchBackDelayMs, 0, 10000);
 
     // Auto Refill bounds
     autoRefill.toolSaveMinDurability = std::clamp(autoRefill.toolSaveMinDurability, 1, 500);

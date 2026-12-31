@@ -12,7 +12,7 @@
     "selectionMode": 0,
     "searchScope": 0,
     "switchBack": true,
-    "switchBackDelayMs": 200,
+    "switchBackDelayMs": 5000,
     "useEmptyHand": false,
     "protectSword": true,
     "autoWeapon": false

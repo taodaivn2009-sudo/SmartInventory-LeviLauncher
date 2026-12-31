@@ -48,7 +48,7 @@ struct AutoToolConfig {
     ToolSelectionMode selectionMode = ToolSelectionMode::Smart;
     AutoToolSearchScope searchScope = AutoToolSearchScope::HotbarOnly;
     bool switchBack = true;
-    int switchBackDelayMs = 200;
+    int switchBackDelayMs = 5000;
     bool useEmptyHand = false;
     bool protectSword = true;
     bool autoWeapon = false;
