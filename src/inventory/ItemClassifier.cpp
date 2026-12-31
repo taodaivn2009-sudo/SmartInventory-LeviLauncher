@@ -70,7 +70,8 @@ MaterialTier ItemClassifier::inferMaterialTier(const ItemStackData& item) {
     if (hasTag(item, "minecraft:stone_tier")) return MaterialTier::Stone;
     if (hasTag(item, "minecraft:wooden_tier")) return MaterialTier::Wood;
 
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     if (name.starts_with("netherite_")) return MaterialTier::Netherite;
     if (name.starts_with("diamond_")) return MaterialTier::Diamond;
     if (name.starts_with("iron_")) return MaterialTier::Iron;
@@ -97,7 +98,8 @@ ToolArchetype ItemClassifier::inferToolArchetype(const ItemStackData& item) {
     if (hasTag(item, "minecraft:is_hoe")) return ToolArchetype::Hoe;
     if (hasTag(item, "minecraft:is_shears")) return ToolArchetype::Shears;
 
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     if (endsWith(name, "_pickaxe") || name == "pickaxe") return ToolArchetype::Pickaxe;
     if (endsWith(name, "_shovel") || name == "shovel") return ToolArchetype::Shovel;
     if (endsWith(name, "_axe") || name == "axe") return ToolArchetype::Axe;
@@ -108,7 +110,8 @@ ToolArchetype ItemClassifier::inferToolArchetype(const ItemStackData& item) {
 
 WeaponArchetype ItemClassifier::inferWeaponArchetype(const ItemStackData& item) {
     if (hasTag(item, "minecraft:is_sword")) return WeaponArchetype::Sword;
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     if (endsWith(name, "_sword") || name == "sword") return WeaponArchetype::Sword;
     if (name == "bow") return WeaponArchetype::Bow;
     if (name == "crossbow") return WeaponArchetype::Crossbow;
@@ -122,7 +125,8 @@ FoodInfo ItemClassifier::inferFoodInfo(const ItemStackData& item) {
     // Prefer runtime food component if populated
     if (item.food.isFood) return item.food;
 
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     FoodInfo f{};
     auto set = [&](bool cooked, bool neg, bool gold, float nut, float sat) {
         f.isFood = true;
@@ -175,7 +179,8 @@ FoodInfo ItemClassifier::inferFoodInfo(const ItemStackData& item) {
 
 PotionInfo ItemClassifier::inferPotionInfo(const ItemStackData& item) {
     if (item.potion.isPotionOrTipped) return item.potion;
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     PotionInfo p{};
     if (name == "potion") {
         p.isPotionOrTipped = true;
@@ -198,7 +203,8 @@ PotionInfo ItemClassifier::inferPotionInfo(const ItemStackData& item) {
 
 BucketInfo ItemClassifier::inferBucketInfo(const ItemStackData& item) {
     if (item.bucket.isBucket) return item.bucket;
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     BucketInfo b{};
     if (name == "bucket") {
         b.isBucket = true;
@@ -225,7 +231,8 @@ BucketInfo ItemClassifier::inferBucketInfo(const ItemStackData& item) {
 
 bool ItemClassifier::isBedrockOffhandAllowed(const ItemStackData& item) {
     if (item.offhandAllowed) return true;
-    auto name = stripNamespace(normalizeId(item.itemId));
+    const std::string norm = normalizeId(item.itemId);
+    const std::string_view name = stripNamespace(norm);
     // Bedrock Edition allows only specific items in Offhand (Section 23)
     return name == "shield" ||
            name == "totem_of_undying" ||
