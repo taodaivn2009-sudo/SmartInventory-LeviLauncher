@@ -29,6 +29,7 @@ public:
     [[nodiscard]] const RuntimeCapabilities& capabilities() const noexcept { return mCapabilities; }
     [[nodiscard]] const InventoryAdapter& inventoryAdapter() const noexcept { return mInventoryAdapter; }
     [[nodiscard]] bool readBlockContextFromGameMode(void* gameMode, const void* blockPos, BlockContext& out) const;
+    [[nodiscard]] bool readShulkerContentsAtSlot(int logicalSlot, modules::shulker::ShulkerContents& out) const;
 
     // IInventoryTransactionBackend
     [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;

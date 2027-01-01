@@ -4,6 +4,7 @@
 #include "smartinv/inventory/SlotLockManager.hpp"
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -88,6 +89,7 @@ private:
     void recordInternalSlotTouch(int slot, uint64_t tick, ActionSource source);
 
     IInventoryTransactionBackend& mBackend;
+    mutable std::recursive_mutex mMutex;
     SlotLockManager mLocks;
     TransactionState mState{TransactionState::IDLE};
     uint64_t mNextTxId{1};

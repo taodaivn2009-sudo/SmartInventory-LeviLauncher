@@ -2,6 +2,14 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.1.1] - 2027-01-01 (Pre-Release)
+
+### Fixed
+- **Smart Auto Tool Hotbar Switch Verification in Singleplayer**: `MinecraftAdapter::readAuthoritativeSnapshot` now always reads `selectedHotbarSlot` from `LocalPlayer` (while reading slot contents from `ServerPlayer` when available), preventing `TransactionManager::verifyResult` from rejecting `SelectHotbarSlot` due to 1-tick client→server `MobEquipmentPacket` latency.
+- **Server-Thread Safe Auto Tool Main-Inventory Pull**: Added `std::recursive_mutex` to `TransactionManager` and deferred Auto Tool's `Hotbar + Main Inventory` slot moves/swaps to `ServerPlayer::normalTick` (server thread), followed by immediate `LocalPlayer` hotbar selection on `onPlayerTick` with Switch Back tracking intact.
+- **Live Read-Only Shulker Preview HUD & Shulker Search Wiring**: Wired `MinecraftAdapter::readShulkerContentsAtSlot` + `InventoryShulker::previewShulker` into `ModuleManager::onPlayerTick` (displays 27-slot Read-Only Shulker summary HUD with up to 9 item lines + enchant counts when holding a Shulker box in Mainhand) and wired `ShulkerContentProvider` into `SmartAutoTool::onStartBreakBlock` for `Hotbar + Main + Shulker` search notifications.
+- **Runtime Verification**: Smart Auto Refill confirmed working in-game on MC 1.26.71.1 Singleplayer (7 Cobblestone depleted → refilled with 11 Cobblestone from Main Inventory, zero loss / zero duplication).
+
 ## [1.1.0] - 2027-01-01 (Pre-Release)
 
 ### Added

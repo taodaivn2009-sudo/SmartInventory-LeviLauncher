@@ -182,12 +182,63 @@ bool MinecraftAdapter::readAuthoritativeSnapshot(inventory::InventorySnapshot& o
     }
     const bool ok = mInventoryAdapter.readPlayerInventory(targetPlayer, out);
     if (ok) {
+        // Client-side PlayerInventory::selectSlot updates mLocalPlayer immediately,
+        // while mServerPlayer lags by 1 tick over MobEquipmentPacket.
+        // Always reflect mLocalPlayer's selectedHotbarSlot when available so
+        // SelectHotbarSlot verification and Auto Tool stay in sync.
+        if (isValidPtr(mLocalPlayer)) {
+            const auto& off = VersionAdapter::offsets();
+            const void* localProxy = readField<const void*>(mLocalPlayer, off.playerInventoryProxy);
+            if (isValidPtr(localProxy)) {
+                const int32_t localSel = readField<int32_t>(localProxy, off.playerInventorySelectedSlot);
+                if (localSel >= 0 && localSel < inventory::kHotbarEnd) {
+                    out.player.selectedHotbarSlot = localSel;
+                }
+            }
+        }
         out.player.tick = mLastTick;
         out.player.guiOpen = (mActiveScreen != nullptr);
         out.player.containerOpen = (mActiveScreen != nullptr);
         out.revision = mRevision;
     }
     return ok;
+}
+
+bool MinecraftAdapter::readShulkerContentsAtSlot(
+    int logicalSlot, modules::shulker::ShulkerContents& out) const {
+    out = modules::shulker::ShulkerContents{};
+    std::lock_guard lock(mMutex);
+    void* targetPlayer = mServerPlayer ? mServerPlayer : mLocalPlayer;
+    if (!isValidPtr(targetPlayer) || !mCapabilities.canReadShulkerNbt) {
+        out.status = modules::shulker::ShulkerDataStatus::NoData;
+        return false;
+    }
+
+    const auto& off = VersionAdapter::offsets();
+    const void* nativeStack = nullptr;
+    if (logicalSlot == inventory::kOffhandSlotIndex) {
+        if (mSymbols.actorGetOffhandSlot) {
+            using OffhandFn = const void* (*)(const void*);
+            nativeStack = reinterpret_cast<OffhandFn>(mSymbols.actorGetOffhandSlot)(targetPlayer);
+        }
+    } else if (logicalSlot >= 0 && logicalSlot < inventory::kTotalPlayerSlots) {
+        const void* proxy = readField<const void*>(targetPlayer, off.playerInventoryProxy);
+        if (!isValidPtr(proxy)) return false;
+        const void* container = readField<const void*>(proxy, off.playerInventoryContainer);
+        if (!isValidPtr(container)) return false;
+        const unsigned char* begin = readField<const unsigned char*>(container, off.fillingContainerItemsBegin);
+        const uintptr_t end = readField<uintptr_t>(container, off.fillingContainerItemsEnd);
+        if (!isValidPtr(begin) || end - reinterpret_cast<uintptr_t>(begin) != inventory::kTotalPlayerSlots * off.itemStackSize) {
+            return false;
+        }
+        nativeStack = begin + static_cast<size_t>(logicalSlot) * off.itemStackSize;
+    }
+
+    if (!isValidPtr(nativeStack)) {
+        out.status = modules::shulker::ShulkerDataStatus::NoData;
+        return false;
+    }
+    return mInventoryAdapter.readShulkerContents(nativeStack, out);
 }
 
 bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {

@@ -175,7 +175,17 @@ bool InventoryAdapter::readItemStack(const void* nativeStack, inventory::ItemSta
     out.isShulker = modules::shulker::ShulkerRecognizer::isShulkerBox(out);
     if (out.isShulker) {
         out.shulkerColor = modules::shulker::ShulkerRecognizer::detectColor(out);
-        out.hasShulkerData = isValidPtr(userData) && findNbtNode(mSyms, userData, "Items", 5) != nullptr;
+        void* itemsNode = isValidPtr(userData) ? findNbtNode(mSyms, userData, "Items", 5) : nullptr;
+        out.hasShulkerData = (itemsNode != nullptr);
+        if (itemsNode && getNbtNodeType(itemsNode) == 9) {
+            auto* list = static_cast<ListTagLayout*>(getNbtNodePayload(itemsNode));
+            size_t itemCount = 0;
+            if (list && isValidPtr(list->begin) && isValidPtr(list->end)) {
+                itemCount = (reinterpret_cast<uintptr_t>(list->end) - reinterpret_cast<uintptr_t>(list->begin)) / sizeof(void*);
+            }
+            out.shulkerDataHash = std::to_string(reinterpret_cast<uintptr_t>(userData)) + ":" +
+                                  std::to_string(itemCount) + ":" + out.customName;
+        }
     }
     out.offhandAllowed = inventory::ItemClassifier::isBedrockOffhandAllowed(out);
     return true;

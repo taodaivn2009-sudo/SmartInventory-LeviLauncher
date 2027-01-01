@@ -10,6 +10,7 @@
 #include "smartinv/sdk/MinecraftAdapter.hpp"
 #include "smartinv/ui/HudOverlay.hpp"
 
+#include <atomic>
 #include <mutex>
 
 namespace smartinv::core {
@@ -38,9 +39,19 @@ public:
     ui::HudOverlay& hudOverlay() noexcept { return mHudOverlay; }
 
 private:
+    modules::shulker::ShulkerContentProvider makeShulkerProvider() const;
+
+    struct PendingMainInvPull {
+        bool active = false;
+        int fromMainSlot = -1;
+        int toHotbarSlot = -1;
+        uint64_t createdTick = 0;
+    };
+
     sdk::MinecraftAdapter& mAdapter;
     mutable std::mutex mMutex;
     std::mutex mRefillMutex;
+    std::mutex mPullMutex;
     config::ModConfig mConfig{};
 
     events::EventBus mEventBus;
@@ -51,6 +62,8 @@ private:
     modules::autorefill::SmartAutoRefill mAutoRefill;
     ui::HudOverlay mHudOverlay;
 
+    PendingMainInvPull mPendingPull{};
+    std::atomic<int> mPendingSelectHotbarSlot{-1};
     uint64_t mCurrentTick = 0;
     int mLastObservedHotbarSlot = -1;
 };

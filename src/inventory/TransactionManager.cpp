@@ -9,6 +9,7 @@ TransactionManager::TransactionManager(IInventoryTransactionBackend& backend)
     : mBackend(backend) {}
 
 bool TransactionManager::isBusy() const noexcept {
+    std::lock_guard lock(mMutex);
     return mState == TransactionState::PREPARING ||
            mState == TransactionState::VALIDATING ||
            mState == TransactionState::EXECUTING ||
@@ -17,6 +18,7 @@ bool TransactionManager::isBusy() const noexcept {
 }
 
 void TransactionManager::cancelActive(std::string_view) {
+    std::lock_guard lock(mMutex);
     if (mActiveTxId != 0) {
         mLocks.unlockTransaction(mActiveTxId);
         mActiveTxId = 0;
@@ -25,6 +27,7 @@ void TransactionManager::cancelActive(std::string_view) {
 }
 
 void TransactionManager::onServerRejection() {
+    std::lock_guard lock(mMutex);
     // Section 5.2: cancel pending state, release locks, NEVER fabricate rollback
     if (mActiveTxId != 0) {
         mLocks.unlockTransaction(mActiveTxId);
@@ -36,6 +39,7 @@ void TransactionManager::onServerRejection() {
 }
 
 void TransactionManager::onLifecycleReset() {
+    std::lock_guard lock(mMutex);
     mLocks.clearAll();
     mActiveTxId = 0;
     mState = TransactionState::IDLE;
@@ -44,6 +48,7 @@ void TransactionManager::onLifecycleReset() {
 }
 
 bool TransactionManager::wasRecentInternalChange(uint64_t currentTick, int slot) const noexcept {
+    std::lock_guard lock(mMutex);
     for (const auto& t : mRecentInternalTouches) {
         if (t.slot == slot && currentTick >= t.tick && (currentTick - t.tick) <= 3) {
             return true;
@@ -53,6 +58,7 @@ bool TransactionManager::wasRecentInternalChange(uint64_t currentTick, int slot)
 }
 
 void TransactionManager::recordInternalSlotTouch(int slot, uint64_t tick, ActionSource source) {
+    std::lock_guard lock(mMutex);
     mLastInternalSource = source;
     mRecentInternalTouches.push_back(InternalTouch{slot, tick});
     // Prune touches older than 10 ticks
@@ -184,6 +190,7 @@ bool TransactionManager::verifyResult(
 
 TransactionResult TransactionManager::execute(
     const TransactionRequest& request, const InventorySnapshot& snapshot) {
+    std::lock_guard lock(mMutex);
     TransactionResult res{};
     mLocks.expireOldLocks(request.createdAtTick);
 

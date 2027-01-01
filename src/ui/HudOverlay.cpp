@@ -78,10 +78,28 @@ void HudOverlay::render(
 
     // 2. Read-only Shulker Preview panel (27-slot grid summary)
     if (shulkerPreview.active) {
+        std::vector<std::string> itemLines;
+        if (shulkerPreview.contents.status == modules::shulker::ShulkerDataStatus::HasItems && showShulkerMetadata) {
+            for (int i = 0; i < modules::shulker::kShulkerSlotCount && itemLines.size() < 9; ++i) {
+                const auto& item = shulkerPreview.contents.slots[static_cast<size_t>(i)];
+                if (item.isEmpty()) continue;
+                std::string shortId = item.itemId;
+                if (shortId.rfind("minecraft:", 0) == 0) shortId.erase(0, 10);
+                std::string label = "#" + std::to_string(i) + " " + shortId + " x" + std::to_string(item.count);
+                if (!item.enchantments.empty()) {
+                    label += " [" + std::to_string(item.enchantments.size()) + " ench]";
+                }
+                itemLines.push_back(std::move(label));
+            }
+            if (shulkerPreview.contents.usedSlots > static_cast<int>(itemLines.size())) {
+                itemLines.push_back("+" + std::to_string(shulkerPreview.contents.usedSlots - static_cast<int>(itemLines.size())) + " more...");
+            }
+        }
+
         const float px = 24.0f;
         const float py = 96.0f;
         const float pw = 340.0f;
-        const float ph = 148.0f;
+        const float ph = 54.0f + static_cast<float>(itemLines.size()) * 17.0f;
 
         pl::modmenu::DrawCommand panel{};
         panel.type = pl::modmenu::DrawCommandType::RectFilled;
@@ -113,21 +131,15 @@ void HudOverlay::render(
         }
         cmds.push_back(sub);
 
-        if (shulkerPreview.contents.status == modules::shulker::ShulkerDataStatus::HasItems && showShulkerMetadata) {
-            int shown = 0;
-            for (int i = 0; i < modules::shulker::kShulkerSlotCount && shown < 5; ++i) {
-                const auto& item = shulkerPreview.contents.slots[static_cast<size_t>(i)];
-                if (item.isEmpty()) continue;
-                pl::modmenu::DrawCommand line{};
-                line.type = pl::modmenu::DrawCommandType::Text;
-                line.x = px + 12.0f;
-                line.y = py + 48.0f + static_cast<float>(shown) * 18.0f;
-                line.size = 12.0f;
-                line.color = 0xFFE8EEF8u;
-                line.text = "#" + std::to_string(i) + " " + item.itemId + " x" + std::to_string(item.count);
-                cmds.push_back(line);
-                ++shown;
-            }
+        for (size_t idx = 0; idx < itemLines.size(); ++idx) {
+            pl::modmenu::DrawCommand line{};
+            line.type = pl::modmenu::DrawCommandType::Text;
+            line.x = px + 12.0f;
+            line.y = py + 48.0f + static_cast<float>(idx) * 17.0f;
+            line.size = 12.0f;
+            line.color = 0xFFE8EEF8u;
+            line.text = itemLines[idx];
+            cmds.push_back(line);
         }
     }
 

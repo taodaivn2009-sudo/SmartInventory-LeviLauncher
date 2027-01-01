@@ -55,6 +55,14 @@ public:
         bool targetIsArthropod);
 
     void onManualSlotSelected(int newSlot);
+    void beginExternalMiningSession(int originalHotbarSlot) noexcept {
+        if (!mMiningSessionActive) {
+            mManualOverrideActive = false;
+            mOriginalHotbarSlot = originalHotbarSlot;
+            mMiningSessionActive = true;
+        }
+        mSwitchBackPending = false;
+    }
     void onLifecycleReset();
 
     [[nodiscard]] bool hasPendingSwitchBack() const noexcept { return mSwitchBackPending; }

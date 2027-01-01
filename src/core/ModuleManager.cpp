@@ -1,6 +1,8 @@
 #include "smartinv/core/ModuleManager.hpp"
 
 #include "smartinv/localization/Localization.hpp"
+#include "smartinv/modules/autotool/BlockClassifier.hpp"
+#include "smartinv/modules/autotool/ToolSelector.hpp"
 
 namespace smartinv::core {
 
@@ -16,6 +18,14 @@ ModuleManager::ModuleManager(sdk::MinecraftAdapter& adapter)
     mEventBus.subscribeNotification([this](const events::NotificationEvent& ev) {
         mHudOverlay.pushNotification(ev);
     });
+}
+
+modules::shulker::ShulkerContentProvider ModuleManager::makeShulkerProvider() const {
+    return [this](int slot, const inventory::ItemStackData&) {
+        modules::shulker::ShulkerContents out{};
+        (void)mAdapter.readShulkerContentsAtSlot(slot, out);
+        return out;
+    };
 }
 
 void ModuleManager::setConfig(const config::ModConfig& cfg) {
@@ -37,6 +47,16 @@ void ModuleManager::onPlayerTick(uint64_t tick) {
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
+    // Apply any pending hotbar selection after a server-thread Main-Inventory tool pull
+    const int pendingSel = mPendingSelectHotbarSlot.exchange(-1, std::memory_order_acq_rel);
+    if (inventory::isHotbarSlot(pendingSel) && pendingSel != snap.player.selectedHotbarSlot) {
+        (void)mExecutor.selectHotbarSlot(
+            snap, pendingSel,
+            inventory::ActionSource::SmartAutoTool,
+            inventory::ActionPriority::SmartAutoTool);
+        (void)mAdapter.readAuthoritativeSnapshot(snap);
+    }
+
     // Detect manual hotbar slot changes so Switch Back respects player control
     const int curSlot = snap.player.selectedHotbarSlot;
     if (mLastObservedHotbarSlot >= 0 && curSlot != mLastObservedHotbarSlot &&
@@ -50,13 +70,61 @@ void ModuleManager::onPlayerTick(uint64_t tick) {
         mAutoTool.onTick(cfg, snap);
     }
 
+    // Live Read-Only Shulker Preview when holding a Shulker box in Mainhand
+    if (cfg.shulker.enabled && cfg.shulker.previewEnabled && !snap.player.guiOpen) {
+        const auto& held = snap.getHand(inventory::HandType::Mainhand);
+        if (held.isShulker) {
+            (void)mShulker.previewShulker(cfg.shulker, snap, snap.player.selectedHotbarSlot, makeShulkerProvider());
+        } else {
+            mShulker.closePreview();
+        }
+    } else {
+        mShulker.closePreview();
+    }
+
     // Update HUD overlay
     mHudOverlay.render(cfg.general.hudNotifications, mShulker.activePreview(), cfg.shulker.showItemMetadata);
 }
 
 void ModuleManager::onServerPlayerTick(uint64_t tick) {
     const auto cfg = getConfig();
-    if (!cfg.general.enabled || !cfg.autoRefill.autoRefillEnabled) return;
+    if (!cfg.general.enabled) return;
+
+    // Execute any queued SmartAutoTool Main-Inventory pull safely on the server thread
+    PendingMainInvPull pull{};
+    {
+        std::lock_guard lock(mPullMutex);
+        if (mPendingPull.active) {
+            pull = mPendingPull;
+            mPendingPull.active = false;
+        }
+    }
+
+    if (pull.active && (tick <= pull.createdTick + 10)) {
+        inventory::InventorySnapshot srvSnap{};
+        if (mAdapter.readServerPlayerSnapshot(srvSnap)) {
+            srvSnap.player.tick = tick;
+            if (inventory::isMainInventorySlot(pull.fromMainSlot) &&
+                inventory::isHotbarSlot(pull.toHotbarSlot) &&
+                !srvSnap.slots[static_cast<size_t>(pull.fromMainSlot)].isEmpty()) {
+                const bool destEmpty = srvSnap.slots[static_cast<size_t>(pull.toHotbarSlot)].isEmpty();
+                auto moveRes = destEmpty
+                    ? mExecutor.moveToEmpty(
+                          srvSnap, pull.fromMainSlot, pull.toHotbarSlot,
+                          inventory::ActionSource::SmartAutoTool,
+                          inventory::ActionPriority::SmartAutoTool)
+                    : mExecutor.swapSlots(
+                          srvSnap, pull.fromMainSlot, pull.toHotbarSlot,
+                          inventory::ActionSource::SmartAutoTool,
+                          inventory::ActionPriority::SmartAutoTool);
+                if (moveRes.success) {
+                    mPendingSelectHotbarSlot.store(pull.toHotbarSlot, std::memory_order_release);
+                }
+            }
+        }
+    }
+
+    if (!cfg.autoRefill.autoRefillEnabled) return;
 
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readServerPlayerSnapshot(snap)) return;
@@ -80,7 +148,47 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
-    (void)mAutoTool.onStartBreakBlock(cfg, snap, block, nullptr);
+    // If best tool is in Main Inventory (9-35) and we have an authoritative ServerPlayer,
+    // defer the slot move/swap to onServerPlayerTick for 100% server-thread safety.
+    if (cfg.autoTool.activationMode == config::AutoToolActivationMode::OnBreak &&
+        cfg.autoTool.searchScope != config::AutoToolSearchScope::HotbarOnly &&
+        mAdapter.hasAuthoritativeServerPlayer()) {
+        modules::autotool::BlockClassifier classifier;
+        const auto pref = classifier.classify(block);
+        const auto sel = modules::autotool::ToolSelector::selectBestTool(
+            cfg.autoTool, cfg.autoRefill, snap, block, pref);
+        if (sel.shouldSwitch && sel.foundInMainInventory && inventory::isMainInventorySlot(sel.targetSlot)) {
+            int destHotbar = -1;
+            for (int i = inventory::kHotbarBegin; i < inventory::kHotbarEnd; ++i) {
+                if (!cfg.isHotbarSlotProtected(i) && snap.slots[static_cast<size_t>(i)].isEmpty()) {
+                    destHotbar = i;
+                    break;
+                }
+            }
+            if (destHotbar < 0) {
+                int cur = snap.player.selectedHotbarSlot;
+                if (inventory::isHotbarSlot(cur) && !cfg.isHotbarSlotProtected(cur)) {
+                    destHotbar = cur;
+                }
+            }
+            if (destHotbar >= 0) {
+                mAutoTool.beginExternalMiningSession(snap.player.selectedHotbarSlot);
+                std::lock_guard lock(mPullMutex);
+                if (!mPendingPull.active) {
+                    mPendingPull = PendingMainInvPull{
+                        .active = true,
+                        .fromMainSlot = sel.targetSlot,
+                        .toHotbarSlot = destHotbar,
+                        .createdTick = snap.player.tick,
+                    };
+                }
+                return;
+            }
+        }
+    }
+
+    const auto shulkerProvider = makeShulkerProvider();
+    (void)mAutoTool.onStartBreakBlock(cfg, snap, block, &shulkerProvider);
 }
 
 void ModuleManager::onStopDestroyBlock(uint64_t tick) {
@@ -132,6 +240,11 @@ void ModuleManager::onManualAutoToolButton() {
 
 void ModuleManager::onLifecycleReset() {
     mLastObservedHotbarSlot = -1;
+    mPendingSelectHotbarSlot.store(-1, std::memory_order_release);
+    {
+        std::lock_guard lock(mPullMutex);
+        mPendingPull = PendingMainInvPull{};
+    }
     mTxManager.onLifecycleReset();
     mAutoTool.onLifecycleReset();
     std::lock_guard lock(mRefillMutex);
