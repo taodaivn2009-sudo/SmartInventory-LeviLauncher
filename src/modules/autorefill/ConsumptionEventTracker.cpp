@@ -16,8 +16,11 @@ void ConsumptionEventTracker::recordConsumption(
     flag.slotIndex = slotIndex;
     flag.itemId = inventory::ItemClassifier::normalizeId(itemId);
     flag.createdTick = currentTick;
-    // Eating food / drinking potions takes ~32 ticks after ItemUse begins; keep 3 ticks for instant actions
-    const uint64_t ttl = (action == events::ConsumptionAction::ItemUse) ? 45u : kMaxFlagLifetimeTicks;
+    // Eating food / drinking potions takes ~32 ticks after ItemUse begins;
+    // PlaceBlock uses 8 ticks to absorb client->server packet latency without confusing manual drops
+    const uint64_t ttl = (action == events::ConsumptionAction::ItemUse)
+        ? 45u
+        : ((action == events::ConsumptionAction::PlaceBlock) ? 8u : kMaxFlagLifetimeTicks);
     flag.expiresAtTick = currentTick + ttl;
 }
 

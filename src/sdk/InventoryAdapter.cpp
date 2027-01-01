@@ -278,6 +278,14 @@ bool InventoryAdapter::readShulkerContents(
         if (!readNbtInt(mSyms, comp, "Slot", 4, slotIdx)) continue;
         if (slotIdx < 0 || slotIdx >= modules::shulker::kShulkerSlotCount) continue;
         if (!readNbtString(mSyms, comp, "Name", 4, itemName)) continue;
+        // Prefer flattened Block.name if present so legacy-saved Shulker blocks match 1.26.71.1 runtime IDs
+        void* blockNode = findNbtNode(mSyms, comp, "Block", 5);
+        if (blockNode && getNbtNodeType(blockNode) == 10) {
+            std::string blockName;
+            if (readNbtString(mSyms, getNbtNodePayload(blockNode), "name", 4, blockName) && !blockName.empty()) {
+                itemName = std::move(blockName);
+            }
+        }
         (void)readNbtInt(mSyms, comp, "Count", 5, itemCount);
         (void)readNbtInt(mSyms, comp, "Damage", 6, damage);
 

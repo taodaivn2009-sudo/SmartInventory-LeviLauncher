@@ -2,6 +2,13 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.3.1] - 2027-01-01 (Pre-Release)
+
+### Fixed
+- **Pre-Consumption Capture in `GameMode::useItem` & `GameMode::useItemOn` (`NativeHooks.cpp`)**: Previously recorded the consumption flag *after* calling the original function, so placing the last block (`1 → 0`), pouring a bucket (`water_bucket → bucket`), or throwing the last projectile saw an already-empty or transformed hand and dropped the flag. Now captures the exact pre-use `itemId` and slot *before* calling the original function.
+- **Client→Server Tick Latency for `PlaceBlock` (`ConsumptionEventTracker.cpp`)**: Extended `PlaceBlock` consumption flag TTL from 3 ticks to 8 ticks so client→server packet jitter never expires the flag before `ServerPlayer::normalTick` runs Auto Refill (including Shulker fallback).
+- **Flattened Block ID Reading in Shulker NBT (`InventoryAdapter.cpp`)**: `readShulkerContents` now prefers `Block.name` when present inside a Shulker item's `CompoundTag` so legacy-saved blocks inside Shulker boxes match 1.26.71.1 flattened runtime IDs cleanly.
+
 ## [1.3.0] - 2027-01-01 (Pre-Release)
 
 ### Added

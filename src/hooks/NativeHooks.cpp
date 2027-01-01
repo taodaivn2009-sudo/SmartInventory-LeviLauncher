@@ -137,24 +137,24 @@ void detourStopDestroy(void* gm, const void* blockPos) {
 
 // Verified 1.26.71.1 ARM64 ABI: GameMode::useItem uses x0, x1, w2
 bool detourUseItem(void* gm, void* itemStack, int arg2) {
-    const bool ok = reinterpret_cast<bool (*)(void*, void*, int)>(gOrigUseItem)(gm, itemStack, arg2);
-    if (ok && gCallbacks && gCallbacks->onUseItem) {
+    // Capture pre-use itemId/slot BEFORE gOrigUseItem mutates or empties the stack
+    if (gCallbacks && gCallbacks->onUseItem) {
         try { gCallbacks->onUseItem(); } catch (...) {}
     }
-    return ok;
+    return reinterpret_cast<bool (*)(void*, void*, int)>(gOrigUseItem)(gm, itemStack, arg2);
 }
 
 // Verified 1.26.71.1 ARM64 ABI: GameMode::useItemOn uses all 8 arg regs x0..x7 and returns InteractionResult (uint32_t) in w0
 uint32_t detourUseItemOn(
     void* gm, void* itemStack, const void* blockPos, uint8_t face,
     const void* clickPos, uint32_t arg5, const void* arg6, uint32_t arg7) {
-    const uint32_t result = reinterpret_cast<uint32_t (*)(
-        void*, void*, const void*, uint8_t, const void*, uint32_t, const void*, uint32_t)>(gOrigUseItemOn)(
-        gm, itemStack, blockPos, face, clickPos, arg5, arg6, arg7);
-    if (result != 0 && gCallbacks && gCallbacks->onUseItemOn) {
+    // Capture pre-use itemId/slot BEFORE gOrigUseItemOn decrements last block to 0 or transforms bucket
+    if (gCallbacks && gCallbacks->onUseItemOn) {
         try { gCallbacks->onUseItemOn(); } catch (...) {}
     }
-    return result;
+    return reinterpret_cast<uint32_t (*)(
+        void*, void*, const void*, uint8_t, const void*, uint32_t, const void*, uint32_t)>(gOrigUseItemOn)(
+        gm, itemStack, blockPos, face, clickPos, arg5, arg6, arg7);
 }
 
 // Verified 1.26.71.1 ARM64 ABI: GameMode::_attack (0x0f9c27a8) uses x0, x1, w2, x3
