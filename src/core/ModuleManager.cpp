@@ -157,10 +157,12 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
             std::vector<modules::autorefill::MatchedCandidate> level1;
             std::vector<modules::autorefill::MatchedCandidate> level2;
 
+            int shulkerCount = 0;
             for (int invSlot = 0; invSlot < inventory::kTotalPlayerSlots; ++invSlot) {
                 if (invSlot == handSlot) continue;
                 const auto& boxItem = curSnap.slots[static_cast<size_t>(invSlot)];
                 if (!boxItem.isShulker) continue;
+                ++shulkerCount;
 
                 modules::shulker::ShulkerContents contents{};
                 if (!mAdapter.readShulkerContentsAtSlot(invSlot, contents) || !contents.hasValidData()) continue;
@@ -179,7 +181,17 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
             }
 
             const auto& pool = !level1.empty() ? level1 : level2;
-            if (pool.empty()) return false;
+            if (pool.empty()) {
+                if (shulkerCount > 0) {
+                    mEventBus.emitNotification(events::NotificationEvent{
+                        .severity = events::NotificationEvent::Severity::Info,
+                        .title = "Auto Refill (Shulker)",
+                        .message = "No match for " + referenceItem.itemId + " in " + std::to_string(shulkerCount) + " box(es)",
+                        .playWarningSound = false,
+                    });
+                }
+                return false;
+            }
 
             auto best = modules::autorefill::CandidateSelector::selectBest(arCfg, referenceItem, pool);
             if (!best.has_value()) return false;
@@ -199,11 +211,18 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
                 if (backupMain < 0) return false;
             }
 
+            std::string extractErr;
             if (mAdapter.extractItemFromShulkerToSlot(
-                    shulkerSlot, innerSlot, handSlot, backupMain, best->item.itemId)) {
+                    shulkerSlot, innerSlot, handSlot, backupMain, best->item.itemId, &extractErr)) {
                 mShulker.onInventoryRevisionChanged(tick);
                 return true;
             }
+            mEventBus.emitNotification(events::NotificationEvent{
+                .severity = events::NotificationEvent::Severity::Warning,
+                .title = "Auto Refill (Shulker)",
+                .message = "Extract failed: " + (extractErr.empty() ? "unknown" : extractErr),
+                .playWarningSound = false,
+            });
             return false;
         };
     }

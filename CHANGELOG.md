@@ -2,6 +2,12 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.3.2] - 2027-01-01 (Pre-Release)
+
+### Fixed & Diagnostics
+- **Rapid Block Placement Depletion (`TriggerDetector.cpp`)**: Relaxed `DepletionToEmpty` count check from `prev.count <= 1` to `prev.count <= 4` (still strictly guarded by valid consumption flag so manual drops remain blocked) so placing multiple blocks within 1 server tick still triggers Auto Refill.
+- **Exact Shulker Extraction Diagnostics (`MinecraftAdapter.cpp` & `ModuleManager.cpp`)**: Added granular error reporting (`E_FROMTAG_EMPTY`, `E_ID:...`, `E_DEST_READ`, etc.) and HUD diagnostic toast when Shulker Auto Refill encounters an extraction/match failure so any remaining runtime mismatch is immediately visible on-screen.
+
 ## [1.3.1] - 2027-01-01 (Pre-Release)
 
 ### Fixed

@@ -259,11 +259,16 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
     int shulkerInnerSlot,
     int destHotbarSlot,
     int backupMainSlot,
-    std::string_view expectedItemId) {
+    std::string_view expectedItemId,
+    std::string* outError) {
+    auto fail = [&](std::string msg) -> bool {
+        if (outError) *outError = std::move(msg);
+        return false;
+    };
     const bool destIsOffhand = (destHotbarSlot == inventory::kOffhandSlotIndex);
-    if (shulkerInventorySlot < 0 || shulkerInventorySlot >= inventory::kTotalPlayerSlots) return false;
-    if (shulkerInnerSlot < 0 || shulkerInnerSlot >= modules::shulker::kShulkerSlotCount) return false;
-    if (!destIsOffhand && (!inventory::isHotbarSlot(destHotbarSlot) || shulkerInventorySlot == destHotbarSlot)) return false;
+    if (shulkerInventorySlot < 0 || shulkerInventorySlot >= inventory::kTotalPlayerSlots) return fail("E_SHULKER_SLOT");
+    if (shulkerInnerSlot < 0 || shulkerInnerSlot >= modules::shulker::kShulkerSlotCount) return fail("E_INNER_SLOT");
+    if (!destIsOffhand && (!inventory::isHotbarSlot(destHotbarSlot) || shulkerInventorySlot == destHotbarSlot)) return fail("E_DEST_SLOT");
 
     void* srvPlayer = nullptr;
     {
@@ -273,7 +278,7 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
     if (!isValidPtr(srvPlayer) || !mCapabilities.canMutateShulkerDirect ||
         !mSymbols.itemStackFromTag || !mSymbols.itemStackCopyCtor ||
         !mSymbols.itemStackDtor || !mSymbols.nbtTreeFind) {
-        return false;
+        return fail("E_SYM_OR_SRV");
     }
 
     const auto& off = VersionAdapter::offsets();
@@ -375,33 +380,33 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
 
     inventory::ItemStackData parsedExtracted{};
     if (!mInventoryAdapter.readItemStack(extracted.storage.bytes, parsedExtracted) || parsedExtracted.isEmpty()) {
-        return false;
+        return fail("E_FROMTAG_EMPTY");
     }
     if (!expectedItemId.empty() &&
         inventory::ItemClassifier::normalizeId(parsedExtracted.itemId) !=
             inventory::ItemClassifier::normalizeId(expectedItemId)) {
-        return false;
+        return fail("E_ID:" + parsedExtracted.itemId + "!=" + std::string(expectedItemId));
     }
 
     if (destIsOffhand && !inventory::ItemClassifier::isBedrockOffhandAllowed(parsedExtracted)) {
-        return false;
+        return fail("E_OFFHAND_DISALLOWED");
     }
 
     // Verify destination slot (Hotbar or Offhand) and optional backup slot BEFORE mutating anything (Zero Item Loss)
     const void* destStack = destIsOffhand ? getOffhand(srvPlayer) : getItem(inv, destHotbarSlot);
-    if (!isValidPtr(destStack)) return false;
+    if (!isValidPtr(destStack)) return fail("E_DEST_PTR");
     inventory::ItemStackData parsedDest{};
-    if (!mInventoryAdapter.readItemStack(destStack, parsedDest)) return false;
+    if (!mInventoryAdapter.readItemStack(destStack, parsedDest)) return fail("E_DEST_READ");
 
     if (!parsedDest.isEmpty()) {
         if (!inventory::isMainInventorySlot(backupMainSlot) || backupMainSlot == shulkerInventorySlot) {
-            return false;
+            return fail("E_BACKUP_SLOT");
         }
         const void* backupStack = getItem(inv, backupMainSlot);
-        if (!isValidPtr(backupStack)) return false;
+        if (!isValidPtr(backupStack)) return fail("E_BACKUP_PTR");
         inventory::ItemStackData parsedBackup{};
         if (!mInventoryAdapter.readItemStack(backupStack, parsedBackup) || !parsedBackup.isEmpty()) {
-            return false;
+            return fail("E_BACKUP_NONEMPTY");
         }
 
         // Preserve existing hand item into empty Main Inventory slot first

@@ -89,8 +89,8 @@ DetectedTrigger TriggerDetector::detect(
         if (!consumptionTracker.hasValidFlag(hand, state.slotIndex, prev.itemId, currentTick)) {
             return out;
         }
-        // Only trigger when stack depleted down to empty from valid consumption (typically count == 1)
-        if (prev.count <= 1) {
+        // Trigger when stack depleted down to empty from valid consumption (allow <=4 for rapid placement in 1 server tick)
+        if (prev.count <= 4) {
             out.kind = TriggerKind::DepletionToEmpty;
             out.referenceItem = prev;
             out.requiresConsumptionFlag = true;

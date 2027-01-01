@@ -2,7 +2,7 @@
   "type": "preload-native",
   "name": "Smart Inventory",
   "author": "taodaivn2009-sudo",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "entry": "libSmartInventory.so",
   "minecraft_versions": ["1.26.71.1"]
 }

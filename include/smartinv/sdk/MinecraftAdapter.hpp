@@ -36,7 +36,8 @@ public:
         int shulkerInnerSlot,
         int destHotbarSlot,
         int backupMainSlot,
-        std::string_view expectedItemId);
+        std::string_view expectedItemId,
+        std::string* outError = nullptr);
 
     // IInventoryTransactionBackend
     [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;
