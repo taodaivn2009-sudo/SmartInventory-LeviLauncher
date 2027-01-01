@@ -286,6 +286,7 @@ bool InventoryAdapter::readShulkerContents(
         item.count = static_cast<uint8_t>(itemCount > 0 ? itemCount : 1);
         item.damage = damage;
         item.valid = true;
+        item.offhandAllowed = inventory::ItemClassifier::isBedrockOffhandAllowed(item);
 
         void* tagNode = findNbtNode(mSyms, comp, "tag", 3);
         if (tagNode && getNbtNodeType(tagNode) == 10) {

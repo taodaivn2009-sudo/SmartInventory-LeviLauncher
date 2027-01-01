@@ -145,6 +145,69 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
     if (!mAdapter.readServerPlayerSnapshot(snap)) return;
     snap.player.tick = tick;
 
+    modules::autorefill::SmartAutoRefill::ShulkerRefillFallback shulkerFallback{};
+    if (cfg.shulker.enabled && mAdapter.canExtractFromShulkerDirect()) {
+        shulkerFallback = [this, tick](
+            const modules::autorefill::AutoRefillConfig& arCfg,
+            const inventory::InventorySnapshot& curSnap,
+            inventory::HandType hand,
+            int handSlot,
+            const inventory::ItemStackData& referenceItem,
+            modules::autorefill::TriggerKind) -> bool {
+            std::vector<modules::autorefill::MatchedCandidate> level1;
+            std::vector<modules::autorefill::MatchedCandidate> level2;
+
+            for (int invSlot = 0; invSlot < inventory::kTotalPlayerSlots; ++invSlot) {
+                if (invSlot == handSlot) continue;
+                const auto& boxItem = curSnap.slots[static_cast<size_t>(invSlot)];
+                if (!boxItem.isShulker) continue;
+
+                modules::shulker::ShulkerContents contents{};
+                if (!mAdapter.readShulkerContentsAtSlot(invSlot, contents) || !contents.hasValidData()) continue;
+                if (contents.status != modules::shulker::ShulkerDataStatus::HasItems) continue;
+
+                for (int innerSlot = 0; innerSlot < modules::shulker::kShulkerSlotCount; ++innerSlot) {
+                    const auto& innerItem = contents.slots[static_cast<size_t>(innerSlot)];
+                    if (innerItem.isEmpty()) continue;
+                    const auto lvl = modules::autorefill::ItemMatcher::matchItem(arCfg, referenceItem, innerItem, hand);
+                    if (lvl == modules::autorefill::MatchLevel::Level1Exact) {
+                        level1.push_back(modules::autorefill::MatchedCandidate{invSlot * 100 + innerSlot, lvl, innerItem});
+                    } else if (lvl == modules::autorefill::MatchLevel::Level2Fallback && level1.empty()) {
+                        level2.push_back(modules::autorefill::MatchedCandidate{invSlot * 100 + innerSlot, lvl, innerItem});
+                    }
+                }
+            }
+
+            const auto& pool = !level1.empty() ? level1 : level2;
+            if (pool.empty()) return false;
+
+            auto best = modules::autorefill::CandidateSelector::selectBest(arCfg, referenceItem, pool);
+            if (!best.has_value()) return false;
+
+            const int shulkerSlot = best->slotIndex / 100;
+            const int innerSlot = best->slotIndex % 100;
+
+            int backupMain = -1;
+            const auto& currentHandItem = curSnap.getHand(hand);
+            if (!currentHandItem.isEmpty()) {
+                for (int i = inventory::kMainInvEnd - 1; i >= inventory::kMainInvBegin; --i) {
+                    if (i != shulkerSlot && curSnap.slots[static_cast<size_t>(i)].isEmpty()) {
+                        backupMain = i;
+                        break;
+                    }
+                }
+                if (backupMain < 0) return false;
+            }
+
+            if (mAdapter.extractItemFromShulkerToSlot(
+                    shulkerSlot, innerSlot, handSlot, backupMain, best->item.itemId)) {
+                mShulker.onInventoryRevisionChanged(tick);
+                return true;
+            }
+            return false;
+        };
+    }
+
     std::lock_guard lock(mRefillMutex);
     (void)mAutoRefill.onTick(
         cfg.autoRefill,
@@ -153,7 +216,8 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
             if (!mAdapter.readServerPlayerSnapshot(fresh)) return false;
             fresh.player.tick = tick;
             return true;
-        });
+        },
+        shulkerFallback);
 }
 
 void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {

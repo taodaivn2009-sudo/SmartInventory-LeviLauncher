@@ -2,6 +2,16 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.3.0] - 2027-01-01 (Pre-Release)
+
+### Added
+- **Smart Auto Refill Shulker Fallback (Singleplayer & LAN Host)**:
+  - Keeps **Main Inventory (`9–35`)** as Priority 1 (full 5-Tier IPN ruleset).
+  - When Main Inventory (`9–35`) has **zero** remaining replacements for a depleted block, food, potion, projectile, firework, tool, weapon, or shield (Mainhand or Offhand), Smart Auto Refill now falls back to scanning all **Shulker Boxes** in the player's inventory using the exact same `ItemMatcher` (Level 1 → Level 2, Silk Touch / Fortune isolation, food/potion/bucket safety) and `CandidateSelector` (`preferSmallestStack`, Anti-Ping-Pong) rules.
+  - Extended `MinecraftAdapter::extractItemFromShulkerToSlot` to support both **Hotbar (`0–8`)** and **Offhand** (with Bedrock Offhand allowlist check and Zero Item Loss backup when replacing a container/endangered tool).
+  - Automatically stays disabled on remote multiplayer servers where no local `ServerPlayer` exists.
+- **Runtime Verification**: User confirmed `v1.2.1` direct tool extraction from Shulker Boxes works in-game on MC 1.26.71.1 ARM64.
+
 ## [1.2.1] - 2027-01-01 (Pre-Release)
 
 ### Fixed

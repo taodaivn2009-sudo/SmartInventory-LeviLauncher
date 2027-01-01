@@ -66,6 +66,7 @@ bool SmartAutoRefill::processHand(
     const AutoRefillConfig& cfg,
     HandType hand,
     const InventorySnapshot& snap,
+    const ShulkerRefillFallback& shulkerFallback,
     AutoRefillState& outState,
     std::string& outNote) {
     outState = AutoRefillState::TRACKING;
@@ -119,6 +120,13 @@ bool SmartAutoRefill::processHand(
     auto best = CandidateSelector::selectBest(cfg, trigger.referenceItem, candidates);
 
     if (!best.has_value()) {
+        // Optional Shulker fallback ONLY AFTER Main Inventory (9-35) has zero valid replacements
+        if (shulkerFallback && shulkerFallback(cfg, snap, hand, handSlot, trigger.referenceItem, trigger.kind)) {
+            setCooldown(hand, snap.player.tick, cfg.refillCooldownTicks);
+            outState = AutoRefillState::COOLDOWN;
+            outNote = "Auto Refill succeeded from Shulker Box";
+            return true;
+        }
         // Tier 5: Tool Save Fallback if Trigger 4 fired and no valid replacement exists
         if (trigger.kind == TriggerKind::ToolSaveThreshold) {
             outState = AutoRefillState::PREPARING_TRANSACTION;
@@ -185,7 +193,8 @@ bool SmartAutoRefill::processHand(
 AutoRefillTickReport SmartAutoRefill::onTick(
     const AutoRefillConfig& cfg,
     const InventorySnapshot& initialSnapshot,
-    const std::function<bool(InventorySnapshot&)>& snapshotProvider) {
+    const std::function<bool(InventorySnapshot&)>& snapshotProvider,
+    const ShulkerRefillFallback& shulkerFallback) {
     AutoRefillTickReport report{};
     if (!initialSnapshot.valid || !initialSnapshot.player.playerValid) {
         report.mainhandState = AutoRefillState::IDLE;
@@ -202,7 +211,7 @@ AutoRefillTickReport SmartAutoRefill::onTick(
 
     // Section 17: Process Mainhand FIRST
     InventorySnapshot activeSnap = initialSnapshot;
-    report.mainhandActed = processHand(cfg, HandType::Mainhand, activeSnap, mMainhandState, report.mainhandNote);
+    report.mainhandActed = processHand(cfg, HandType::Mainhand, activeSnap, shulkerFallback, mMainhandState, report.mainhandNote);
     report.mainhandState = mMainhandState;
 
     // If Mainhand modified inventory, MUST fetch a fresh snapshot before evaluating Offhand!
@@ -221,7 +230,7 @@ AutoRefillTickReport SmartAutoRefill::onTick(
     }
 
     // Section 17: Process Offhand SECOND
-    report.offhandActed = processHand(cfg, HandType::Offhand, activeSnap, mOffhandState, report.offhandNote);
+    report.offhandActed = processHand(cfg, HandType::Offhand, activeSnap, shulkerFallback, mOffhandState, report.offhandNote);
     report.offhandState = mOffhandState;
     if (report.offhandActed) {
         InventorySnapshot refreshed{};

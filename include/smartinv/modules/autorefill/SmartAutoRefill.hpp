@@ -35,12 +35,23 @@ public:
         inventory::AtomicSlotExecutor& executor,
         events::EventBus& eventBus);
 
+    // Optional fallback invoked ONLY when Main Inventory (9-35) has zero valid replacements
+    // (used on Singleplayer / LAN Host to extract matching blocks/items from Shulker boxes).
+    using ShulkerRefillFallback = std::function<bool(
+        const AutoRefillConfig& cfg,
+        const inventory::InventorySnapshot& snap,
+        inventory::HandType hand,
+        int handSlot,
+        const inventory::ItemStackData& referenceItem,
+        TriggerKind triggerKind)>;
+
     // Processes Mainhand first; if Mainhand mutates inventory, fetches a fresh
     // authoritative snapshot via snapshotProvider before evaluating Offhand!
     [[nodiscard]] AutoRefillTickReport onTick(
         const AutoRefillConfig& cfg,
         const inventory::InventorySnapshot& initialSnapshot,
-        const std::function<bool(inventory::InventorySnapshot&)>& snapshotProvider);
+        const std::function<bool(inventory::InventorySnapshot&)>& snapshotProvider,
+        const ShulkerRefillFallback& shulkerFallback = {});
 
     void onConsumptionEvent(const events::ItemConsumptionEvent& ev);
     void onManualPlayerAction(const events::ManualPlayerActionEvent& ev);
@@ -55,6 +66,7 @@ private:
         const AutoRefillConfig& cfg,
         inventory::HandType hand,
         const inventory::InventorySnapshot& snap,
+        const ShulkerRefillFallback& shulkerFallback,
         AutoRefillState& outState,
         std::string& outNote);
 

@@ -260,9 +260,10 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
     int destHotbarSlot,
     int backupMainSlot,
     std::string_view expectedItemId) {
+    const bool destIsOffhand = (destHotbarSlot == inventory::kOffhandSlotIndex);
     if (shulkerInventorySlot < 0 || shulkerInventorySlot >= inventory::kTotalPlayerSlots) return false;
     if (shulkerInnerSlot < 0 || shulkerInnerSlot >= modules::shulker::kShulkerSlotCount) return false;
-    if (!inventory::isHotbarSlot(destHotbarSlot) || shulkerInventorySlot == destHotbarSlot) return false;
+    if (!destIsOffhand && (!inventory::isHotbarSlot(destHotbarSlot) || shulkerInventorySlot == destHotbarSlot)) return false;
 
     void* srvPlayer = nullptr;
     {
@@ -282,20 +283,26 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
     if (!isValidPtr(inv)) return false;
 
     void* const* invVtable = readField<void* const*>(inv, 0);
-    if (!isValidPtr(invVtable)) return false;
+    void* const* playerVtable = readField<void* const*>(srvPlayer, 0);
+    if (!isValidPtr(invVtable) || !isValidPtr(playerVtable)) return false;
 
     using GetItemFn = const void* (*)(void*, int);
     using SetItemFn = void (*)(void*, int, const void*);
     using SetChangedFn = void (*)(void*, int);
+    using SetOffhandFn = void (*)(void*, const void*);
+    using GetOffhandFn = const void* (*)(const void*);
     using CopyCtorFn = void (*)(void*, const void*);
     using DtorFn = void (*)(void*);
 
     auto getItem = reinterpret_cast<GetItemFn>(invVtable[0x40 / sizeof(void*)]);
     auto setItem = reinterpret_cast<SetItemFn>(invVtable[0x68 / sizeof(void*)]);
     auto setChanged = reinterpret_cast<SetChangedFn>(invVtable[0x118 / sizeof(void*)]);
+    auto setOffhand = reinterpret_cast<SetOffhandFn>(playerVtable[0x278 / sizeof(void*)]);
+    auto getOffhand = reinterpret_cast<GetOffhandFn>(mSymbols.actorGetOffhandSlot);
     auto copyCtor = reinterpret_cast<CopyCtorFn>(mSymbols.itemStackCopyCtor);
     auto dtor = reinterpret_cast<DtorFn>(mSymbols.itemStackDtor);
     if (!getItem || !setItem || !setChanged) return false;
+    if (destIsOffhand && (!setOffhand || !getOffhand)) return false;
 
     const void* shulkerStack = getItem(inv, shulkerInventorySlot);
     if (!isValidPtr(shulkerStack)) return false;
@@ -376,8 +383,12 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
         return false;
     }
 
-    // Verify destination hotbar slot and optional backup slot BEFORE mutating anything (Zero Item Loss)
-    const void* destStack = getItem(inv, destHotbarSlot);
+    if (destIsOffhand && !inventory::ItemClassifier::isBedrockOffhandAllowed(parsedExtracted)) {
+        return false;
+    }
+
+    // Verify destination slot (Hotbar or Offhand) and optional backup slot BEFORE mutating anything (Zero Item Loss)
+    const void* destStack = destIsOffhand ? getOffhand(srvPlayer) : getItem(inv, destHotbarSlot);
     if (!isValidPtr(destStack)) return false;
     inventory::ItemStackData parsedDest{};
     if (!mInventoryAdapter.readItemStack(destStack, parsedDest)) return false;
@@ -393,7 +404,7 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
             return false;
         }
 
-        // Preserve existing hotbar item into empty Main Inventory slot first
+        // Preserve existing hand item into empty Main Inventory slot first
         struct ScopedCopy {
             alignas(16) unsigned char buf[0x98]{};
             DtorFn destroy = nullptr;
@@ -405,9 +416,13 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
         setChanged(inv, backupMainSlot);
     }
 
-    // Place extracted tool into destination hotbar slot
-    setItem(inv, destHotbarSlot, extracted.storage.bytes);
-    setChanged(inv, destHotbarSlot);
+    // Place extracted item into destination slot (Hotbar or Offhand)
+    if (destIsOffhand) {
+        setOffhand(srvPlayer, extracted.storage.bytes);
+    } else {
+        setItem(inv, destHotbarSlot, extracted.storage.bytes);
+        setChanged(inv, destHotbarSlot);
+    }
 
     // Erase the extracted CompoundTag from Shulker's Items ListTag (vector<unique_ptr<Tag>>::erase)
     void* const* compVtable = readField<void* const*>(matchedComp, 0);
