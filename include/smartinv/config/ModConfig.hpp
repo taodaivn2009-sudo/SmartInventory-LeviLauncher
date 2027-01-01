@@ -8,7 +8,7 @@
 
 namespace smartinv::config {
 
-inline constexpr int kCurrentConfigSchemaVersion = 2;
+inline constexpr int kCurrentConfigSchemaVersion = 3;
 
 enum class Language : uint8_t {
     English = 0,
@@ -47,7 +47,7 @@ struct AutoToolConfig {
     AutoToolActivationMode activationMode = AutoToolActivationMode::OnBreak;
     ToolSelectionMode selectionMode = ToolSelectionMode::Smart;
     AutoToolSearchScope searchScope = AutoToolSearchScope::HotbarMainAndShulker;
-    bool switchBack = true;
+    bool switchBack = false;
     int switchBackDelayMs = 5000;
     bool useEmptyHand = false;
     bool protectSword = true;

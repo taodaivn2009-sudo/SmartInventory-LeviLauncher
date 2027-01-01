@@ -289,6 +289,18 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
 void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
     const auto cfg = getConfig();
     if (!cfg.general.enabled || !cfg.autoTool.enabled) return;
+    if (cfg.autoTool.activationMode != config::AutoToolActivationMode::OnBreak) return;
+
+    // Combat guard: never jump to a mining tool right after hitting a mob (750ms = 15 ticks)
+    const uint64_t lastAtk = mLastAttackTick.load(std::memory_order_relaxed);
+    if (lastAtk > 0 && mCurrentTick <= lastAtk + 15) return;
+
+    // Anti-flicker / anti-ping-pong cooldown between consecutive Auto Tool switches
+    const uint64_t minGapTicks = std::max<uint64_t>(
+        3u, static_cast<uint64_t>((cfg.advanced.switchingCooldownMs + 49) / 50));
+    if (mLastAutoToolSwitchTick > 0 && mCurrentTick < mLastAutoToolSwitchTick + minGapTicks) {
+        return;
+    }
 
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
@@ -324,6 +336,7 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
                 mAutoTool.beginExternalMiningSession(snap.player.selectedHotbarSlot);
                 std::lock_guard lock(mPullMutex);
                 if (!mPendingPull.active && !mPendingShulkerPull.active) {
+                    mLastAutoToolSwitchTick = mCurrentTick;
                     mPendingPull = PendingMainInvPull{
                         .active = true,
                         .fromMainSlot = sel.targetSlot,
@@ -377,6 +390,7 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
                     mAutoTool.beginExternalMiningSession(snap.player.selectedHotbarSlot);
                     std::lock_guard lock(mPullMutex);
                     if (!mPendingPull.active && !mPendingShulkerPull.active) {
+                        mLastAutoToolSwitchTick = mCurrentTick;
                         mPendingShulkerPull = PendingShulkerToolPull{
                             .active = true,
                             .shulkerSlot = hit.inventorySlot,
@@ -393,7 +407,10 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
         }
     }
 
-    (void)mAutoTool.onStartBreakBlock(cfg, snap, block, &shulkerProvider);
+    const auto res = mAutoTool.onStartBreakBlock(cfg, snap, block, &shulkerProvider);
+    if (res.switched) {
+        mLastAutoToolSwitchTick = mCurrentTick;
+    }
 }
 
 void ModuleManager::onStopDestroyBlock(uint64_t tick) {
@@ -422,6 +439,8 @@ void ModuleManager::onUseItem(bool isOffhand, events::ConsumptionAction action) 
 }
 
 void ModuleManager::onPlayerAttack(bool targetIsUndead, bool targetIsArthropod) {
+    // Always record combat timestamp so Auto Tool won't jump to a Pickaxe while fighting mobs
+    mLastAttackTick.store(mCurrentTick, std::memory_order_relaxed);
     const auto cfg = getConfig();
     if (!cfg.general.enabled || !cfg.autoTool.enabled || !cfg.autoTool.autoWeapon) return;
 
@@ -445,6 +464,8 @@ void ModuleManager::onManualAutoToolButton() {
 
 void ModuleManager::onLifecycleReset() {
     mLastObservedHotbarSlot = -1;
+    mLastAttackTick.store(0, std::memory_order_relaxed);
+    mLastAutoToolSwitchTick = 0;
     mPendingSelectHotbarSlot.store(-1, std::memory_order_release);
     {
         std::lock_guard lock(mPullMutex);

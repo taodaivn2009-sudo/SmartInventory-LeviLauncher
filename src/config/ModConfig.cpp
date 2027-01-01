@@ -16,6 +16,10 @@ void ModConfig::sanitize() noexcept {
         schemaVersion = kCurrentConfigSchemaVersion;
     }
 
+    // Only OnBreak (0) and Manual (2) are active; disable OnTarget (1) so looking at a block never switches tools
+    if (autoTool.activationMode == AutoToolActivationMode::OnTarget) {
+        autoTool.activationMode = AutoToolActivationMode::OnBreak;
+    }
     autoTool.switchBackDelayMs = std::clamp(autoTool.switchBackDelayMs, 0, 10000);
 
     // Auto Refill bounds
@@ -172,10 +176,17 @@ bool ModConfig::fromJsonString(std::string_view jsonText) {
         readBool(adv, "diagnosticLogging", next.advanced.diagnosticLogging);
     }
 
-    // Schema migration: v1 configs defaulted searchScope to HotbarOnly (0) before
-    // Singleplayer/LAN Main Inventory & Shulker extraction were supported.
+    // Schema migration:
+    // v1 -> v2: upgrade default searchScope from HotbarOnly (0) to HotbarMainAndShulker (2).
+    // v2 -> v3: disable switchBack by default (stay on selected tool) and disable OnTarget mode.
     if (next.schemaVersion < 2 && next.autoTool.searchScope == AutoToolSearchScope::HotbarOnly) {
         next.autoTool.searchScope = AutoToolSearchScope::HotbarMainAndShulker;
+    }
+    if (next.schemaVersion < 3) {
+        next.autoTool.switchBack = false;
+        if (next.autoTool.activationMode == AutoToolActivationMode::OnTarget) {
+            next.autoTool.activationMode = AutoToolActivationMode::OnBreak;
+        }
     }
     next.schemaVersion = kCurrentConfigSchemaVersion;
     next.sanitize();

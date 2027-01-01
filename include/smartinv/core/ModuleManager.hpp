@@ -76,6 +76,8 @@ private:
     PendingShulkerToolPull mPendingShulkerPull{};
     std::vector<int> mPendingClientSyncSlots;
     std::atomic<int> mPendingSelectHotbarSlot{-1};
+    std::atomic<uint64_t> mLastAttackTick{0};
+    uint64_t mLastAutoToolSwitchTick = 0;
     uint64_t mCurrentTick = 0;
     int mLastObservedHotbarSlot = -1;
 };

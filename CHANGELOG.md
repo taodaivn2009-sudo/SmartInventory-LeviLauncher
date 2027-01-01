@@ -2,6 +2,15 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.3.4] - 2027-01-01 (Pre-Release)
+
+### Fixed & Changed
+- **Stop Tool Jumping / Flickering During Combat & Mining**:
+  - Added a 750 ms (15-tick) **combat guard** (`mLastAttackTick`) so attacking mobs never accidentally triggers Auto Tool to switch to a Pickaxe/Shovel/Axe when tapping near blocks behind the mob.
+  - Enforced a minimum anti-flicker cooldown (`>= 3 ticks` / `switchingCooldownMs`) between consecutive Auto Tool switches so continuous mining never bounces back and forth between items.
+- **Mining-Only Activation (`OnBreak`)**: Disabled `OnTarget` (look-at-block switching) in `ModConfig::sanitize()` and schema v3 migration so tools are only selected when actually mining.
+- **Disable Switch Back by Default (Schema v3 Migration)**: Defaulted `autoTool.switchBack = false` and migrated existing configs so once you switch to a tool (e.g., Pickaxe), your hand stays on that tool instead of jumping back to the previous/empty slot.
+
 ## [1.3.3] - 2027-01-01 (Pre-Release)
 
 ### Fixed
