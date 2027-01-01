@@ -54,6 +54,7 @@ private:
     void* mActiveScreen = nullptr;
     std::string mLocalPlayerName;
     uint64_t mLastTick = 0;
+    uint64_t mLastScreenTick = 0;
     uint64_t mRevision = 0;
 };
 

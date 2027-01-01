@@ -102,6 +102,7 @@ bool detourStartDestroy(void* gm, const void* blockPos, uint8_t face, bool& hasD
     if (gCallbacks && gCallbacks->onStartDestroyBlock && gm && blockPos) {
         const uint64_t tick = gTickCounter.load(std::memory_order_relaxed);
         if (gAdapter) {
+            gAdapter->updateActiveContainerScreen(nullptr);
             void* player = *reinterpret_cast<void* const*>(static_cast<const unsigned char*>(gm) + sdk::VersionAdapter::offsets().gameModePlayer);
             if (player) gAdapter->updateCurrentLocalPlayer(player, tick);
         }
@@ -116,6 +117,7 @@ bool detourContinueDestroy(void* gm, const void* blockPos, uint8_t face, const v
     if (gCallbacks && gCallbacks->onContinueDestroyBlock && gm && blockPos) {
         const uint64_t tick = gTickCounter.load(std::memory_order_relaxed);
         if (gAdapter) {
+            gAdapter->updateActiveContainerScreen(nullptr);
             void* player = *reinterpret_cast<void* const*>(static_cast<const unsigned char*>(gm) + sdk::VersionAdapter::offsets().gameModePlayer);
             if (player) gAdapter->updateCurrentLocalPlayer(player, tick);
         }

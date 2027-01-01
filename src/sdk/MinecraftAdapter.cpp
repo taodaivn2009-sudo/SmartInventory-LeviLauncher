@@ -84,6 +84,11 @@ bool MinecraftAdapter::isHostServerPlayer(void* candidateServerPlayer) const {
 void MinecraftAdapter::updateActiveContainerScreen(void* screen) {
     std::lock_guard lock(mMutex);
     mActiveScreen = screen;
+    if (screen != nullptr) {
+        mLastScreenTick = mLastTick;
+    } else {
+        mLastScreenTick = 0;
+    }
     ++mRevision;
 }
 
@@ -166,9 +171,10 @@ bool MinecraftAdapter::readServerPlayerSnapshot(inventory::InventorySnapshot& ou
     }
     const bool ok = mInventoryAdapter.readPlayerInventory(mServerPlayer, out);
     if (ok) {
+        const bool screenOpen = (mActiveScreen != nullptr) && (mLastTick <= mLastScreenTick + 2);
         out.player.tick = mLastTick;
-        out.player.guiOpen = (mActiveScreen != nullptr);
-        out.player.containerOpen = (mActiveScreen != nullptr);
+        out.player.guiOpen = screenOpen;
+        out.player.containerOpen = screenOpen;
         out.revision = mRevision;
     }
     return ok;
@@ -197,9 +203,10 @@ bool MinecraftAdapter::readAuthoritativeSnapshot(inventory::InventorySnapshot& o
                 }
             }
         }
+        const bool screenOpen = (mActiveScreen != nullptr) && (mLastTick <= mLastScreenTick + 2);
         out.player.tick = mLastTick;
-        out.player.guiOpen = (mActiveScreen != nullptr);
-        out.player.containerOpen = (mActiveScreen != nullptr);
+        out.player.guiOpen = screenOpen;
+        out.player.containerOpen = screenOpen;
         out.revision = mRevision;
     }
     return ok;

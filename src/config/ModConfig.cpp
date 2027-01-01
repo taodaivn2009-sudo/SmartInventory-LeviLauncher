@@ -172,7 +172,11 @@ bool ModConfig::fromJsonString(std::string_view jsonText) {
         readBool(adv, "diagnosticLogging", next.advanced.diagnosticLogging);
     }
 
-    // Schema migration hook for future versions
+    // Schema migration: v1 configs defaulted searchScope to HotbarOnly (0) before
+    // Singleplayer/LAN Main Inventory & Shulker extraction were supported.
+    if (next.schemaVersion < 2 && next.autoTool.searchScope == AutoToolSearchScope::HotbarOnly) {
+        next.autoTool.searchScope = AutoToolSearchScope::HotbarMainAndShulker;
+    }
     next.schemaVersion = kCurrentConfigSchemaVersion;
     next.sanitize();
     *this = next;

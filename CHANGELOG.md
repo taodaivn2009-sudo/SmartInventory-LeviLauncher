@@ -2,6 +2,13 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.2.1] - 2027-01-01 (Pre-Release)
+
+### Fixed
+- **LeviLauncher `SliderInt` Float Parsing Bug (`ModMenuIntegration.cpp`)**: `parseInt` previously rejected decimal strings like `"2.000000"` emitted by `ConfigType::SliderInt` and silently reverted `searchScope` to `0` (`HotbarOnly`). `parseInt` now falls back to `std::strtod` + `std::lround`.
+- **Stuck `guiOpen` / `mActiveScreen` After Closing Inventory (`MinecraftAdapter.cpp` & `NativeHooks.cpp`)**: Added a 2-tick freshness window (`mLastTick <= mLastScreenTick + 2`) for `ContainerScreenController::tick` and cleared `mActiveScreen` in `detourStartDestroy` / `detourContinueDestroy` so Auto Tool, Auto Refill, and Shulker Preview can never get stuck thinking a GUI is still open after closing Inventory.
+- **Auto Tool Default Scope & Config Schema v2 Migration**: Defaulted `autoTool.searchScope` to `2` (`Hotbar + Main Inventory + Shulker`) and automatically migrated v1 configs with `searchScope = 0` to `2` so Main Inventory and Shulker tool extraction work immediately out of the box in Singleplayer / LAN Host.
+
 ## [1.2.0] - 2027-01-01 (Pre-Release)
 
 ### Added

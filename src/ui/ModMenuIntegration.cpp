@@ -23,7 +23,17 @@ bool parseBool(std::string_view v) noexcept {
 int parseInt(std::string_view v, int fallback) noexcept {
     int out = fallback;
     auto res = std::from_chars(v.data(), v.data() + v.size(), out);
-    return (res.ec == std::errc{} && res.ptr == v.data() + v.size()) ? out : fallback;
+    if (res.ec == std::errc{} && res.ptr == v.data() + v.size()) {
+        return out;
+    }
+    // LeviLauncher SliderInt may serialize values as decimal strings (e.g. "2.000000")
+    std::string tmp(v);
+    char* end = nullptr;
+    double d = std::strtod(tmp.c_str(), &end);
+    if (end && end != tmp.c_str() && std::isfinite(d)) {
+        return static_cast<int>(std::lround(d));
+    }
+    return fallback;
 }
 
 double parseDouble(std::string_view v, double fallback) noexcept {

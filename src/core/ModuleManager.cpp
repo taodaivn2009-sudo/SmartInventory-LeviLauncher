@@ -105,7 +105,7 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
         }
     }
 
-    if (pull.active && (tick <= pull.createdTick + 10)) {
+    if (pull.active && (tick <= pull.createdTick + 40)) {
         inventory::InventorySnapshot srvSnap{};
         if (mAdapter.readServerPlayerSnapshot(srvSnap)) {
             srvSnap.player.tick = tick;
@@ -127,7 +127,7 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
                 }
             }
         }
-    } else if (shulkerPull.active && (tick <= shulkerPull.createdTick + 10)) {
+    } else if (shulkerPull.active && (tick <= shulkerPull.createdTick + 40)) {
         if (mAdapter.extractItemFromShulkerToSlot(
                 shulkerPull.shulkerSlot,
                 shulkerPull.shulkerInnerSlot,
