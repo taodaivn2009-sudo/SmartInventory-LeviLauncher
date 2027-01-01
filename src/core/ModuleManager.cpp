@@ -50,18 +50,27 @@ void ModuleManager::onPlayerTick(uint64_t tick) {
         mAutoTool.onTick(cfg, snap);
     }
 
-    // Auto Refill tick (only scans Main Inventory 9-35 when a Tier 1 trigger fires!)
-    if (cfg.autoRefill.autoRefillEnabled) {
-        (void)mAutoRefill.onTick(
-            cfg.autoRefill,
-            snap,
-            [this](inventory::InventorySnapshot& fresh) {
-                return mAdapter.readAuthoritativeSnapshot(fresh);
-            });
-    }
-
     // Update HUD overlay
     mHudOverlay.render(cfg.general.hudNotifications, mShulker.activePreview(), cfg.shulker.showItemMetadata);
+}
+
+void ModuleManager::onServerPlayerTick(uint64_t tick) {
+    const auto cfg = getConfig();
+    if (!cfg.general.enabled || !cfg.autoRefill.autoRefillEnabled) return;
+
+    inventory::InventorySnapshot snap{};
+    if (!mAdapter.readServerPlayerSnapshot(snap)) return;
+    snap.player.tick = tick;
+
+    std::lock_guard lock(mRefillMutex);
+    (void)mAutoRefill.onTick(
+        cfg.autoRefill,
+        snap,
+        [this, tick](inventory::InventorySnapshot& fresh) {
+            if (!mAdapter.readServerPlayerSnapshot(fresh)) return false;
+            fresh.player.tick = tick;
+            return true;
+        });
 }
 
 void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
@@ -89,6 +98,7 @@ void ModuleManager::onUseItem(bool isOffhand, events::ConsumptionAction action) 
     const auto& item = snap.getHand(hand);
     if (item.isEmpty()) return;
 
+    std::lock_guard lock(mRefillMutex);
     mAutoRefill.onConsumptionEvent(events::ItemConsumptionEvent{
         .action = action,
         .isOffhand = isOffhand,
@@ -112,6 +122,7 @@ void ModuleManager::onManualAction(const events::ManualPlayerActionEvent& ev) {
     if (ev.kind == events::ManualPlayerActionEvent::Kind::ManualHotbarSelect) {
         mAutoTool.onManualSlotSelected(ev.slotIndex);
     }
+    std::lock_guard lock(mRefillMutex);
     mAutoRefill.onManualPlayerAction(ev);
 }
 
@@ -123,6 +134,7 @@ void ModuleManager::onLifecycleReset() {
     mLastObservedHotbarSlot = -1;
     mTxManager.onLifecycleReset();
     mAutoTool.onLifecycleReset();
+    std::lock_guard lock(mRefillMutex);
     mAutoRefill.onLifecycleReset();
     mShulker.onLifecycleReset();
     mHudOverlay.clear();

@@ -2,6 +2,16 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.1.0] - 2027-01-01 (Pre-Release)
+
+### Added
+- **Smart Auto Refill Live Execution (Singleplayer & LAN Host)**:
+  - Verified `Player::normalTick` (`0x0fc275d8`), `Actor::isClientSide` (`0x0f590280`), `ItemStack` copy ctor (`0x1000aae4`), `ItemStack::setCount` (`0x1000e690`), `ItemStack::~ItemStack` (`0x100185d4`), `ItemStack::EMPTY_ITEM` (`+0x1431b398`), `Inventory::setItem` (vtable `+0x68`), `Inventory::setContainerChanged` (vtable `+0x118`), and `Player::setOffhandSlot` (vtable `+0x278`).
+  - Executes Auto Refill 5-Tier `MoveToEmpty`, `SwapSlots`, and `MergeStack` atomically on the authoritative `ServerPlayer` (matched by host `Player::mName` at `+0xB40`) so changes sync automatically to `LocalPlayer` and persist cleanly to world save with Zero Item Loss / Zero Duplication.
+  - Also enables Smart Auto Tool's `Hotbar + Main Inventory` search scope on Singleplayer / LAN Host.
+  - Extended `ItemUse` consumption flag TTL to 45 ticks so eating food and drinking potions/honey bottles trigger Auto Refill reliably while keeping 3-tick TTL for instant actions and blocking manual drops.
+  - Automatically stays safely guarded on remote multiplayer servers where no local `ServerPlayer` exists.
+
 ## [1.0.6] - 2026-12-31 (Pre-Release)
 
 ### Fixed (Full Native Hook ABI Audit)

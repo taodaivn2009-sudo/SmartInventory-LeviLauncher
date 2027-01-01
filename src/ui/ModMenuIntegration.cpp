@@ -160,7 +160,7 @@ bool ModMenuIntegration::registerModules(
     // 3. Smart Auto Refill Module (IPN 5-Tier)
     {
         std::string desc = caps.canExecuteGameplaySlotTransaction
-            ? "IPN-style 5-Tier Auto Refill (Mainhand & Offhand, Main Inventory 9-35 only)."
+            ? "IPN-style 5-Tier Auto Refill (Mainhand & Offhand from Main Inventory 9-35, Singleplayer / LAN Host)."
             : "Gameplay slot-swap transaction unverified for MC 1.26.71.1 runtime (Safe Guarded mode).";
         ModuleBuilder b("smartinv.autorefill", "Smart Auto Refill");
         b.modId(modId)

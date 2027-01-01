@@ -23,6 +23,7 @@ struct VerifiedTarget {
 
 struct VersionOffsets {
     // Player / Inventory layout (verified 1.26.71.1 ARM64)
+    size_t playerName = 0xB40;                       // std::string Player::mName
     size_t playerInventoryProxy = 0x5A8;
     size_t playerInventorySelectedSlot = 0x10;         // int32_t mSelected (0..8)
     size_t playerInventorySelectedContainerId = 0xB0;  // uint8_t mSelectedContainerId (0 = Inventory)
@@ -51,6 +52,12 @@ struct VersionOffsets {
 
     // Verified function RVAs + 64-bit prologues (+0x00) & post-trampoline words (+0x18) for 1.26.71.1 ARM64
     VerifiedTarget localPlayerNormalTick{0x0a4f8d0c, 0xa9017bfdfc190fe8ULL, 0x910043fda9064ff4ULL};
+    VerifiedTarget playerNormalTick{0x0fc275d8, 0xa9016ffca9ba7bfdULL, 0xd108c3ff910003fdULL};
+    VerifiedTarget actorIsClientSide{0x0f590280, 0xb4000080f940f800ULL, 0xf9411808d65f03c0ULL};
+    VerifiedTarget itemStackCopyCtor{0x1000aae4, 0xf9000bf5a9bd7bfdULL, 0xf001f48897fffe11ULL};
+    VerifiedTarget itemStackSetCount{0x1000e690, 0xa9047bfdd101c3ffULL, 0x2a0103f4aa0003f3ULL};
+    VerifiedTarget itemStackDtor{0x100185d4, 0xf9000bf5a9bd7bfdULL, 0x91390108f001f408ULL};
+    uintptr_t emptyItemRva = 0x1431b398;             // ItemStack::EMPTY_ITEM
     VerifiedTarget playerInventorySelectSlot{0x0fb024c4, 0xa90167fca9bb7bfdULL, 0xd53bd056d109c3ffULL};
     VerifiedTarget actorGetDimensionBlockSource{0x0f585cfc, 0xa9014ff4a9be7bfdULL, 0xaa0003f4f940f273ULL};
     VerifiedTarget actorGetOffhandSlot{0x0f59eb58, 0x910003fda9bf7bfdULL, 0xa8c17bfd52800021ULL};
@@ -102,6 +109,12 @@ struct ResolvedSymbols {
     bool buildIdMatched = false;
 
     void* localPlayerNormalTick = nullptr;
+    void* playerNormalTick = nullptr;
+    void* actorIsClientSide = nullptr;
+    void* itemStackCopyCtor = nullptr;
+    void* itemStackSetCount = nullptr;
+    void* itemStackDtor = nullptr;
+    const void* emptyItem = nullptr;
     void* playerInventorySelectSlot = nullptr;
     void* actorGetDimensionBlockSource = nullptr;
     void* blockIsAir = nullptr;

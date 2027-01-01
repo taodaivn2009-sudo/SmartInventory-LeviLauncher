@@ -37,7 +37,9 @@ bool MinecraftAdapter::initialize() {
 void MinecraftAdapter::shutdown() {
     std::lock_guard lock(mMutex);
     mLocalPlayer = nullptr;
+    mServerPlayer = nullptr;
     mActiveScreen = nullptr;
+    mLocalPlayerName.clear();
     mLastTick = 0;
     ++mRevision;
 }
@@ -46,7 +48,36 @@ void MinecraftAdapter::updateCurrentLocalPlayer(void* localPlayer, uint64_t tick
     std::lock_guard lock(mMutex);
     mLocalPlayer = localPlayer;
     mLastTick = tick;
+    if (isValidPtr(localPlayer)) {
+        const auto& nameRef = *reinterpret_cast<const std::string*>(
+            static_cast<const unsigned char*>(localPlayer) + VersionAdapter::offsets().playerName);
+        if (!nameRef.empty() && nameRef.size() <= 64) {
+            mLocalPlayerName = nameRef;
+        }
+    }
     ++mRevision;
+}
+
+void MinecraftAdapter::updateCurrentServerPlayer(void* serverPlayer, uint64_t tick) {
+    std::lock_guard lock(mMutex);
+    mServerPlayer = serverPlayer;
+    if (tick > mLastTick) mLastTick = tick;
+    ++mRevision;
+}
+
+bool MinecraftAdapter::hasAuthoritativeServerPlayer() const noexcept {
+    std::lock_guard lock(mMutex);
+    return mServerPlayer != nullptr && mCapabilities.canExecuteGameplaySlotTransaction;
+}
+
+bool MinecraftAdapter::isHostServerPlayer(void* candidateServerPlayer) const {
+    if (!isValidPtr(candidateServerPlayer)) return false;
+    std::lock_guard lock(mMutex);
+    if (mLocalPlayerName.empty()) return true; // Fallback if local name not yet read
+    const auto& candName = *reinterpret_cast<const std::string*>(
+        static_cast<const unsigned char*>(candidateServerPlayer) + VersionAdapter::offsets().playerName);
+    if (candName.empty() || candName.size() > 64) return false;
+    return candName == mLocalPlayerName;
 }
 
 void MinecraftAdapter::updateActiveContainerScreen(void* screen) {
@@ -58,7 +89,9 @@ void MinecraftAdapter::updateActiveContainerScreen(void* screen) {
 void MinecraftAdapter::clearSessionState() {
     std::lock_guard lock(mMutex);
     mLocalPlayer = nullptr;
+    mServerPlayer = nullptr;
     mActiveScreen = nullptr;
+    mLocalPlayerName.clear();
     ++mRevision;
 }
 
@@ -70,7 +103,7 @@ bool MinecraftAdapter::canExecuteSlotOperation(const inventory::SlotOperation& o
     if (op.kind == inventory::SlotOperationKind::SelectHotbarSlot) {
         return mCapabilities.canSelectHotbarSlot;
     }
-    return mCapabilities.canExecuteGameplaySlotTransaction;
+    return hasAuthoritativeServerPlayer();
 }
 
 bool MinecraftAdapter::readBlockContextFromGameMode(
@@ -124,13 +157,30 @@ bool MinecraftAdapter::readBlockContextFromGameMode(
     return true;
 }
 
-bool MinecraftAdapter::readAuthoritativeSnapshot(inventory::InventorySnapshot& out) {
+bool MinecraftAdapter::readServerPlayerSnapshot(inventory::InventorySnapshot& out) {
     std::lock_guard lock(mMutex);
-    if (!mLocalPlayer || !mCapabilities.canReadInventory) {
+    if (!mServerPlayer || !mCapabilities.canReadInventory) {
         out.valid = false;
         return false;
     }
-    const bool ok = mInventoryAdapter.readPlayerInventory(mLocalPlayer, out);
+    const bool ok = mInventoryAdapter.readPlayerInventory(mServerPlayer, out);
+    if (ok) {
+        out.player.tick = mLastTick;
+        out.player.guiOpen = (mActiveScreen != nullptr);
+        out.player.containerOpen = (mActiveScreen != nullptr);
+        out.revision = mRevision;
+    }
+    return ok;
+}
+
+bool MinecraftAdapter::readAuthoritativeSnapshot(inventory::InventorySnapshot& out) {
+    std::lock_guard lock(mMutex);
+    void* targetPlayer = mServerPlayer ? mServerPlayer : mLocalPlayer;
+    if (!targetPlayer || !mCapabilities.canReadInventory) {
+        out.valid = false;
+        return false;
+    }
+    const bool ok = mInventoryAdapter.readPlayerInventory(targetPlayer, out);
     if (ok) {
         out.player.tick = mLastTick;
         out.player.guiOpen = (mActiveScreen != nullptr);
@@ -145,6 +195,8 @@ bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {
         return false;
     }
 
+    const auto& off = VersionAdapter::offsets();
+
     if (op.kind == inventory::SlotOperationKind::SelectHotbarSlot) {
         if (!inventory::isHotbarSlot(op.toSlot)) return false;
         void* player = nullptr;
@@ -154,12 +206,10 @@ bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {
         }
         if (!isValidPtr(player) || !mSymbols.playerInventorySelectSlot) return false;
 
-        const auto& off = VersionAdapter::offsets();
         void* proxy = readField<void*>(player, off.playerInventoryProxy);
         if (!isValidPtr(proxy)) return false;
 
         // Verified 1.26.71.1 ARM64: bool PlayerInventory::selectSlot(int slot, uint8_t containerId)
-        // Updates mSelected (+0x10) and sends MobEquipmentPacket to keep client & server in sync.
         using SelectSlotFn = bool (*)(void*, int, uint8_t);
         const bool ok = reinterpret_cast<SelectSlotFn>(mSymbols.playerInventorySelectSlot)(
             proxy, op.toSlot, 0 /* ContainerID::Inventory */);
@@ -170,8 +220,108 @@ bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {
         return ok;
     }
 
-    // Strictly refuse unverified outside-container slot mutations (Zero Item Loss / Zero Duplication).
-    return false;
+    // Authoritative Singleplayer / LAN Host slot operations on ServerPlayer
+    void* srvPlayer = nullptr;
+    {
+        std::lock_guard lock(mMutex);
+        srvPlayer = mServerPlayer;
+    }
+    if (!isValidPtr(srvPlayer) || !mSymbols.itemStackCopyCtor ||
+        !mSymbols.itemStackSetCount || !mSymbols.itemStackDtor || !mSymbols.emptyItem) {
+        return false;
+    }
+
+    void* proxy = readField<void*>(srvPlayer, off.playerInventoryProxy);
+    if (!isValidPtr(proxy)) return false;
+    void* inv = readField<void*>(proxy, off.playerInventoryContainer);
+    if (!isValidPtr(inv)) return false;
+
+    void* const* invVtable = readField<void* const*>(inv, 0);
+    void* const* playerVtable = readField<void* const*>(srvPlayer, 0);
+    if (!isValidPtr(invVtable) || !isValidPtr(playerVtable)) return false;
+
+    using GetItemFn = const void* (*)(void*, int);
+    using SetItemFn = void (*)(void*, int, const void*);
+    using SetChangedFn = void (*)(void*, int);
+    using SetOffhandFn = void (*)(void*, const void*);
+    using GetOffhandFn = const void* (*)(const void*);
+    using CopyCtorFn = void (*)(void*, const void*);
+    using SetCountFn = void (*)(void*, int);
+    using DtorFn = void (*)(void*);
+
+    auto getItem = reinterpret_cast<GetItemFn>(invVtable[0x40 / sizeof(void*)]);
+    auto setItem = reinterpret_cast<SetItemFn>(invVtable[0x68 / sizeof(void*)]);
+    auto setChanged = reinterpret_cast<SetChangedFn>(invVtable[0x118 / sizeof(void*)]);
+    auto setOffhand = reinterpret_cast<SetOffhandFn>(playerVtable[0x278 / sizeof(void*)]);
+    auto getOffhand = reinterpret_cast<GetOffhandFn>(mSymbols.actorGetOffhandSlot);
+    auto copyCtor = reinterpret_cast<CopyCtorFn>(mSymbols.itemStackCopyCtor);
+    auto setCount = reinterpret_cast<SetCountFn>(mSymbols.itemStackSetCount);
+    auto dtor = reinterpret_cast<DtorFn>(mSymbols.itemStackDtor);
+
+    if (!getItem || !setItem || !setChanged || !setOffhand) return false;
+
+    auto readNativeSlot = [&](int slot) -> const void* {
+        if (slot == inventory::kOffhandSlotIndex) {
+            return getOffhand ? getOffhand(srvPlayer) : nullptr;
+        }
+        if (slot >= 0 && slot < inventory::kTotalPlayerSlots) {
+            return getItem(inv, slot);
+        }
+        return nullptr;
+    };
+
+    auto writeNativeSlot = [&](int slot, const void* stack) {
+        if (slot == inventory::kOffhandSlotIndex) {
+            setOffhand(srvPlayer, stack);
+        } else if (slot >= 0 && slot < inventory::kTotalPlayerSlots) {
+            setItem(inv, slot, stack);
+            setChanged(inv, slot);
+        }
+    };
+
+    const void* srcStack = readNativeSlot(op.fromSlot);
+    const void* dstStack = readNativeSlot(op.toSlot);
+    if (!isValidPtr(srcStack) || !isValidPtr(dstStack)) return false;
+
+    // RAII stack buffer matching exact 1.26.71.1 ItemStack size (0x98)
+    struct ScopedItemStack {
+        alignas(16) unsigned char buf[0x98]{};
+        DtorFn destroy = nullptr;
+        ScopedItemStack(CopyCtorFn ctor, DtorFn d, const void* src) : destroy(d) {
+            ctor(buf, src);
+        }
+        ~ScopedItemStack() {
+            if (destroy) destroy(buf);
+        }
+    };
+
+    if (op.kind == inventory::SlotOperationKind::MoveToEmpty) {
+        ScopedItemStack copySrc(copyCtor, dtor, srcStack);
+        writeNativeSlot(op.toSlot, copySrc.buf);
+        writeNativeSlot(op.fromSlot, mSymbols.emptyItem);
+    } else if (op.kind == inventory::SlotOperationKind::SwapSlots) {
+        ScopedItemStack copySrc(copyCtor, dtor, srcStack);
+        ScopedItemStack copyDst(copyCtor, dtor, dstStack);
+        writeNativeSlot(op.toSlot, copySrc.buf);
+        writeNativeSlot(op.fromSlot, copyDst.buf);
+    } else if (op.kind == inventory::SlotOperationKind::MergeStack) {
+        const uint8_t srcCount = readField<uint8_t>(srcStack, off.itemStackCount);
+        const uint8_t dstCount = readField<uint8_t>(dstStack, off.itemStackCount);
+        const int merged = static_cast<int>(srcCount) + static_cast<int>(dstCount);
+        if (merged <= 0 || merged > 64) return false;
+        ScopedItemStack copyDst(copyCtor, dtor, dstStack);
+        setCount(copyDst.buf, merged);
+        writeNativeSlot(op.toSlot, copyDst.buf);
+        writeNativeSlot(op.fromSlot, mSymbols.emptyItem);
+    } else {
+        return false;
+    }
+
+    {
+        std::lock_guard lock(mMutex);
+        ++mRevision;
+    }
+    return true;
 }
 
 } // namespace smartinv::sdk

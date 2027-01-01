@@ -16,6 +16,7 @@ std::atomic<uint64_t> gTickCounter{0};
 
 #if defined(SMARTINV_PRELOADER_ENABLED)
 pl::memory::HookHandle gPlayerTickHook;
+pl::memory::HookHandle gBasePlayerTickHook;
 pl::memory::HookHandle gScreenTickHook;
 pl::memory::HookHandle gScreenLeaveHook;
 pl::memory::HookHandle gScreenDtorHook;
@@ -28,6 +29,7 @@ pl::memory::HookHandle gAttackHook;
 pl::memory::HookHandle gChangeDimHook;
 
 void* gOrigPlayerTick = nullptr;
+void* gOrigBasePlayerTick = nullptr;
 void* gOrigScreenTick = nullptr;
 void* gOrigScreenLeave = nullptr;
 void* gOrigScreenDtor = nullptr;
@@ -48,6 +50,24 @@ void detourPlayerTick(void* localPlayer) {
     if (gAdapter) gAdapter->updateCurrentLocalPlayer(localPlayer, tick);
     if (gCallbacks && gCallbacks->onLocalPlayerTick) {
         try { gCallbacks->onLocalPlayerTick(localPlayer, tick); } catch (...) {}
+    }
+}
+
+void detourBasePlayerTick(void* player) {
+    reinterpret_cast<void (*)(void*)>(gOrigBasePlayerTick)(player);
+    if (!player || !gAdapter) return;
+    const auto& syms = gAdapter->symbols();
+    if (!syms.actorIsClientSide) return;
+    using IsClientSideFn = bool (*)(const void*);
+    if (reinterpret_cast<IsClientSideFn>(syms.actorIsClientSide)(player)) {
+        return; // Client-side LocalPlayer — handled by detourPlayerTick
+    }
+    // Authoritative ServerPlayer (Singleplayer / LAN Host) — verify matches Host player name
+    if (!gAdapter->isHostServerPlayer(player)) return;
+    const uint64_t tick = gTickCounter.load(std::memory_order_relaxed);
+    gAdapter->updateCurrentServerPlayer(player, tick);
+    if (gCallbacks && gCallbacks->onServerPlayerTick) {
+        try { gCallbacks->onServerPlayerTick(player, tick); } catch (...) {}
     }
 }
 
@@ -179,6 +199,10 @@ bool NativeHooks::install(sdk::MinecraftAdapter& adapter, HookCallbacks callback
         gPlayerTickHook = pl::memory::HookHandle(
             syms.localPlayerNormalTick, reinterpret_cast<void*>(&detourPlayerTick), &gOrigPlayerTick);
     }
+    if (syms.playerNormalTick) {
+        gBasePlayerTickHook = pl::memory::HookHandle(
+            syms.playerNormalTick, reinterpret_cast<void*>(&detourBasePlayerTick), &gOrigBasePlayerTick);
+    }
     if (syms.containerScreenTick) {
         gScreenTickHook = pl::memory::HookHandle(
             syms.containerScreenTick, reinterpret_cast<void*>(&detourScreenTick), &gOrigScreenTick);
@@ -248,6 +272,7 @@ void NativeHooks::uninstall() {
     gScreenDtorHook.reset();
     gScreenLeaveHook.reset();
     gScreenTickHook.reset();
+    gBasePlayerTickHook.reset();
     gPlayerTickHook.reset();
     gCallbacks = nullptr;
     gAdapter = nullptr;

@@ -16,7 +16,9 @@ void ConsumptionEventTracker::recordConsumption(
     flag.slotIndex = slotIndex;
     flag.itemId = inventory::ItemClassifier::normalizeId(itemId);
     flag.createdTick = currentTick;
-    flag.expiresAtTick = currentTick + kMaxFlagLifetimeTicks;
+    // Eating food / drinking potions takes ~32 ticks after ItemUse begins; keep 3 ticks for instant actions
+    const uint64_t ttl = (action == events::ConsumptionAction::ItemUse) ? 45u : kMaxFlagLifetimeTicks;
+    flag.expiresAtTick = currentTick + ttl;
 }
 
 bool ConsumptionEventTracker::hasValidFlag(

@@ -17,8 +17,13 @@ public:
     void shutdown();
 
     void updateCurrentLocalPlayer(void* localPlayer, uint64_t tick);
+    void updateCurrentServerPlayer(void* serverPlayer, uint64_t tick);
     void updateActiveContainerScreen(void* screen);
     void clearSessionState();
+
+    [[nodiscard]] bool hasAuthoritativeServerPlayer() const noexcept;
+    [[nodiscard]] bool isHostServerPlayer(void* candidateServerPlayer) const;
+    [[nodiscard]] bool readServerPlayerSnapshot(inventory::InventorySnapshot& out);
 
     [[nodiscard]] const ResolvedSymbols& symbols() const noexcept { return mSymbols; }
     [[nodiscard]] const RuntimeCapabilities& capabilities() const noexcept { return mCapabilities; }
@@ -37,7 +42,9 @@ private:
     RuntimeCapabilities mCapabilities{};
     InventoryAdapter mInventoryAdapter;
     void* mLocalPlayer = nullptr;
+    void* mServerPlayer = nullptr;
     void* mActiveScreen = nullptr;
+    std::string mLocalPlayerName;
     uint64_t mLastTick = 0;
     uint64_t mRevision = 0;
 };

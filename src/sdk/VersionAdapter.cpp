@@ -91,6 +91,14 @@ int locateMinecraftPhdr(dl_phdr_info* info, size_t, void* dst) {
 
     const auto& off = VersionAdapter::offsets();
     syms.localPlayerNormalTick = verifyRva(info, off.localPlayerNormalTick);
+    syms.playerNormalTick = verifyRva(info, off.playerNormalTick);
+    syms.actorIsClientSide = verifyRva(info, off.actorIsClientSide);
+    syms.itemStackCopyCtor = verifyRva(info, off.itemStackCopyCtor);
+    syms.itemStackSetCount = verifyRva(info, off.itemStackSetCount);
+    syms.itemStackDtor = verifyRva(info, off.itemStackDtor);
+    if (off.emptyItemRva != 0) {
+        syms.emptyItem = reinterpret_cast<const void*>(info->dlpi_addr + off.emptyItemRva);
+    }
     syms.playerInventorySelectSlot = verifyRva(info, off.playerInventorySelectSlot);
     syms.actorGetDimensionBlockSource = verifyRva(info, off.actorGetDimensionBlockSource);
     syms.actorGetOffhandSlot = verifyRva(info, off.actorGetOffhandSlot);
@@ -203,10 +211,18 @@ RuntimeCapabilities VersionAdapter::evaluateCapabilities(const ResolvedSymbols& 
     // updates mSelected (+0x10) and dispatches MobEquipmentPacket for client-server sync.
     caps.canSelectHotbarSlot = syms.buildIdMatched && syms.playerInventorySelectSlot != nullptr;
 
-    // Guarded / Unsupported (never faked):
-    // - Outside-container gameplay slot-swap (Main Inventory 9-35 <-> Hotbar/Offhand)
-    // - Vanilla Bedrock 1.26.71.1 direct Shulker write transaction (Capability B)
-    caps.canExecuteGameplaySlotTransaction = false;
+    // Verified in MC 1.26.71.1 ARM64: Authoritative Singleplayer / LAN Host slot operations
+    // executed on ServerPlayer::normalTick using Inventory::setItem + setContainerChanged + Player::setOffhandSlot.
+    caps.canExecuteGameplaySlotTransaction =
+        syms.buildIdMatched &&
+        syms.playerNormalTick != nullptr &&
+        syms.actorIsClientSide != nullptr &&
+        syms.itemStackCopyCtor != nullptr &&
+        syms.itemStackSetCount != nullptr &&
+        syms.itemStackDtor != nullptr &&
+        syms.emptyItem != nullptr;
+
+    // Vanilla Bedrock 1.26.71.1 does not support direct Shulker write transactions (Capability B).
     caps.canMutateShulkerDirect = false;
     return caps;
 }

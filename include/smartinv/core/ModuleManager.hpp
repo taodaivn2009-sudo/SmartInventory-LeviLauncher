@@ -22,6 +22,7 @@ public:
     [[nodiscard]] config::ModConfig getConfig() const;
 
     void onPlayerTick(uint64_t tick);
+    void onServerPlayerTick(uint64_t tick);
     void onStartDestroyBlock(const sdk::BlockContext& block);
     void onStopDestroyBlock(uint64_t tick);
     void onUseItem(bool isOffhand, events::ConsumptionAction action);
@@ -39,6 +40,7 @@ public:
 private:
     sdk::MinecraftAdapter& mAdapter;
     mutable std::mutex mMutex;
+    std::mutex mRefillMutex;
     config::ModConfig mConfig{};
 
     events::EventBus mEventBus;

@@ -9,6 +9,7 @@ namespace smartinv::hooks {
 
 struct HookCallbacks {
     std::function<void(void* localPlayer, uint64_t tick)> onLocalPlayerTick;
+    std::function<void(void* serverPlayer, uint64_t tick)> onServerPlayerTick;
     std::function<void(void* screen)> onContainerScreenOpenOrTick;
     std::function<void(void* screen)> onContainerScreenClose;
     std::function<void(void* gameMode, const void* blockPos, uint8_t face, uint64_t tick)> onStartDestroyBlock;

@@ -38,6 +38,9 @@ bool Lifecycle::onEnable(const std::string& modId, const std::filesystem::path& 
     cbs.onLocalPlayerTick = [this](void*, uint64_t tick) {
         if (mModules) mModules->onPlayerTick(tick);
     };
+    cbs.onServerPlayerTick = [this](void*, uint64_t tick) {
+        if (mModules) mModules->onServerPlayerTick(tick);
+    };
     cbs.onStartDestroyBlock = [this](void* gm, const void* blockPos, uint8_t, uint64_t) {
         if (!mModules) return;
         sdk::BlockContext block{};
