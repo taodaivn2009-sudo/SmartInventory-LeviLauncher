@@ -48,6 +48,16 @@ private:
         uint64_t createdTick = 0;
     };
 
+    struct PendingShulkerToolPull {
+        bool active = false;
+        int shulkerSlot = -1;
+        int shulkerInnerSlot = -1;
+        int toHotbarSlot = -1;
+        int backupMainSlot = -1;
+        std::string expectedItemId;
+        uint64_t createdTick = 0;
+    };
+
     sdk::MinecraftAdapter& mAdapter;
     mutable std::mutex mMutex;
     std::mutex mRefillMutex;
@@ -63,6 +73,7 @@ private:
     ui::HudOverlay mHudOverlay;
 
     PendingMainInvPull mPendingPull{};
+    PendingShulkerToolPull mPendingShulkerPull{};
     std::atomic<int> mPendingSelectHotbarSlot{-1};
     uint64_t mCurrentTick = 0;
     int mLastObservedHotbarSlot = -1;

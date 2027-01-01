@@ -214,7 +214,7 @@ bool ModMenuIntegration::registerModules(
                                       : std::string(localization::tr("status.unsupported")));
         ModuleBuilder b("smartinv.shulker", "Inventory Shulker");
         b.modId(modId)
-            .description("Shulker Preview & Search. Direct write is Read Only in vanilla MC 1.26.71.1.")
+            .description("Shulker Preview & Search. Direct tool extraction active in Singleplayer / LAN Host (Read Only on remote servers).")
             .defaultEnabled(config.shulker.enabled)
             .config("previewEnabled", std::string(localization::tr("shulker.preview")),
                     ConfigType::Toggle, config.shulker.previewEnabled ? "true" : "false")

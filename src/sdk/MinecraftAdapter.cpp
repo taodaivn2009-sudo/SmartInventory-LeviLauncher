@@ -1,5 +1,6 @@
 #include "smartinv/sdk/MinecraftAdapter.hpp"
 
+#include "smartinv/inventory/ItemClassifier.hpp"
 #include "smartinv/utils/Logger.hpp"
 
 #include <cstring>
@@ -239,6 +240,192 @@ bool MinecraftAdapter::readShulkerContentsAtSlot(
         return false;
     }
     return mInventoryAdapter.readShulkerContents(nativeStack, out);
+}
+
+bool MinecraftAdapter::canExtractFromShulkerDirect() const noexcept {
+    std::lock_guard lock(mMutex);
+    return mServerPlayer != nullptr && mCapabilities.canMutateShulkerDirect;
+}
+
+bool MinecraftAdapter::extractItemFromShulkerToSlot(
+    int shulkerInventorySlot,
+    int shulkerInnerSlot,
+    int destHotbarSlot,
+    int backupMainSlot,
+    std::string_view expectedItemId) {
+    if (shulkerInventorySlot < 0 || shulkerInventorySlot >= inventory::kTotalPlayerSlots) return false;
+    if (shulkerInnerSlot < 0 || shulkerInnerSlot >= modules::shulker::kShulkerSlotCount) return false;
+    if (!inventory::isHotbarSlot(destHotbarSlot) || shulkerInventorySlot == destHotbarSlot) return false;
+
+    void* srvPlayer = nullptr;
+    {
+        std::lock_guard lock(mMutex);
+        srvPlayer = mServerPlayer;
+    }
+    if (!isValidPtr(srvPlayer) || !mCapabilities.canMutateShulkerDirect ||
+        !mSymbols.itemStackFromTag || !mSymbols.itemStackCopyCtor ||
+        !mSymbols.itemStackDtor || !mSymbols.nbtTreeFind) {
+        return false;
+    }
+
+    const auto& off = VersionAdapter::offsets();
+    void* proxy = readField<void*>(srvPlayer, off.playerInventoryProxy);
+    if (!isValidPtr(proxy)) return false;
+    void* inv = readField<void*>(proxy, off.playerInventoryContainer);
+    if (!isValidPtr(inv)) return false;
+
+    void* const* invVtable = readField<void* const*>(inv, 0);
+    if (!isValidPtr(invVtable)) return false;
+
+    using GetItemFn = const void* (*)(void*, int);
+    using SetItemFn = void (*)(void*, int, const void*);
+    using SetChangedFn = void (*)(void*, int);
+    using CopyCtorFn = void (*)(void*, const void*);
+    using DtorFn = void (*)(void*);
+
+    auto getItem = reinterpret_cast<GetItemFn>(invVtable[0x40 / sizeof(void*)]);
+    auto setItem = reinterpret_cast<SetItemFn>(invVtable[0x68 / sizeof(void*)]);
+    auto setChanged = reinterpret_cast<SetChangedFn>(invVtable[0x118 / sizeof(void*)]);
+    auto copyCtor = reinterpret_cast<CopyCtorFn>(mSymbols.itemStackCopyCtor);
+    auto dtor = reinterpret_cast<DtorFn>(mSymbols.itemStackDtor);
+    if (!getItem || !setItem || !setChanged) return false;
+
+    const void* shulkerStack = getItem(inv, shulkerInventorySlot);
+    if (!isValidPtr(shulkerStack)) return false;
+
+    void* userData = readField<void*>(shulkerStack, off.itemStackUserData);
+    if (!isValidPtr(userData)) return false;
+
+    struct NbtTreeKey { const char* data; size_t len; };
+    struct ListTagLayout { void* vtable; void* begin; void* end; void* cap; uint8_t type; };
+    using NbtTreeFindFn = void* (*)(void*, const NbtTreeKey*);
+
+    auto findNode = [&](void* compound, const char* key, size_t len) -> void* {
+        auto* base = static_cast<unsigned char*>(compound);
+        NbtTreeKey k{key, len};
+        void* node = reinterpret_cast<NbtTreeFindFn>(mSymbols.nbtTreeFind)(base + off.compoundTagTreeRoot, &k);
+        return (node && node != base + off.compoundTagTreeEnd) ? node : nullptr;
+    };
+
+    void* itemsNode = findNode(userData, "Items", 5);
+    if (!itemsNode || readField<uint32_t>(itemsNode, off.nbtNodeType) != 9) return false;
+
+    auto* list = reinterpret_cast<ListTagLayout*>(static_cast<unsigned char*>(itemsNode) + off.nbtNodePayload);
+    if (!isValidPtr(list) || !isValidPtr(list->begin) || !isValidPtr(list->end)) return false;
+
+    const uintptr_t beginAddr = reinterpret_cast<uintptr_t>(list->begin);
+    const uintptr_t endAddr = reinterpret_cast<uintptr_t>(list->end);
+    if (endAddr <= beginAddr) return false;
+    const size_t entryCount = (endAddr - beginAddr) / sizeof(void*);
+    if (entryCount == 0 || entryCount > 27) return false;
+
+    auto** entries = static_cast<void**>(list->begin);
+    size_t matchIndex = entryCount;
+    for (size_t i = 0; i < entryCount; ++i) {
+        void* comp = entries[i];
+        if (!isValidPtr(comp)) continue;
+        void* slotNode = findNode(comp, "Slot", 4);
+        if (!slotNode) continue;
+        const uint32_t t = readField<uint32_t>(slotNode, off.nbtNodeType);
+        int slotVal = -1;
+        auto* valPtr = static_cast<unsigned char*>(slotNode) + off.nbtNodeNumericValue;
+        if (t == 1) slotVal = static_cast<int>(readField<uint8_t>(valPtr, 0));
+        else if (t == 2) slotVal = static_cast<int>(readField<int16_t>(valPtr, 0));
+        else if (t == 3) slotVal = readField<int32_t>(valPtr, 0);
+        if (slotVal == shulkerInnerSlot) {
+            matchIndex = i;
+            break;
+        }
+    }
+    if (matchIndex >= entryCount) return false;
+
+    void* matchedComp = entries[matchIndex];
+    if (!isValidPtr(matchedComp)) return false;
+
+    // Reconstruct full ItemStack (with enchants, durability, custom name) via verified ItemStack::fromTag (0x1000c358)
+    struct alignas(16) NativeItemStackStorage {
+        unsigned char bytes[0x98];
+    };
+    using FromTagFn = NativeItemStackStorage (*)(const void*);
+
+    struct ScopedFromTagStack {
+        NativeItemStackStorage storage{};
+        DtorFn destroy = nullptr;
+        ScopedFromTagStack(FromTagFn fn, DtorFn d, const void* comp) : storage(fn(comp)), destroy(d) {}
+        ~ScopedFromTagStack() {
+            if (destroy) destroy(storage.bytes);
+        }
+    };
+
+    ScopedFromTagStack extracted(reinterpret_cast<FromTagFn>(mSymbols.itemStackFromTag), dtor, matchedComp);
+
+    inventory::ItemStackData parsedExtracted{};
+    if (!mInventoryAdapter.readItemStack(extracted.storage.bytes, parsedExtracted) || parsedExtracted.isEmpty()) {
+        return false;
+    }
+    if (!expectedItemId.empty() &&
+        inventory::ItemClassifier::normalizeId(parsedExtracted.itemId) !=
+            inventory::ItemClassifier::normalizeId(expectedItemId)) {
+        return false;
+    }
+
+    // Verify destination hotbar slot and optional backup slot BEFORE mutating anything (Zero Item Loss)
+    const void* destStack = getItem(inv, destHotbarSlot);
+    if (!isValidPtr(destStack)) return false;
+    inventory::ItemStackData parsedDest{};
+    if (!mInventoryAdapter.readItemStack(destStack, parsedDest)) return false;
+
+    if (!parsedDest.isEmpty()) {
+        if (!inventory::isMainInventorySlot(backupMainSlot) || backupMainSlot == shulkerInventorySlot) {
+            return false;
+        }
+        const void* backupStack = getItem(inv, backupMainSlot);
+        if (!isValidPtr(backupStack)) return false;
+        inventory::ItemStackData parsedBackup{};
+        if (!mInventoryAdapter.readItemStack(backupStack, parsedBackup) || !parsedBackup.isEmpty()) {
+            return false;
+        }
+
+        // Preserve existing hotbar item into empty Main Inventory slot first
+        struct ScopedCopy {
+            alignas(16) unsigned char buf[0x98]{};
+            DtorFn destroy = nullptr;
+            ScopedCopy(CopyCtorFn c, DtorFn d, const void* s) : destroy(d) { c(buf, s); }
+            ~ScopedCopy() { if (destroy) destroy(buf); }
+        };
+        ScopedCopy destCopy(copyCtor, dtor, destStack);
+        setItem(inv, backupMainSlot, destCopy.buf);
+        setChanged(inv, backupMainSlot);
+    }
+
+    // Place extracted tool into destination hotbar slot
+    setItem(inv, destHotbarSlot, extracted.storage.bytes);
+    setChanged(inv, destHotbarSlot);
+
+    // Erase the extracted CompoundTag from Shulker's Items ListTag (vector<unique_ptr<Tag>>::erase)
+    void* const* compVtable = readField<void* const*>(matchedComp, 0);
+    if (isValidPtr(compVtable)) {
+        using TagDeletingDtorFn = void (*)(void*);
+        auto tagDelete = reinterpret_cast<TagDeletingDtorFn>(compVtable[1]); // vtable +0x08
+        if (tagDelete) {
+            tagDelete(matchedComp);
+        }
+    }
+    if (matchIndex + 1 < entryCount) {
+        std::memmove(&entries[matchIndex], &entries[matchIndex + 1], (entryCount - matchIndex - 1) * sizeof(void*));
+    }
+    list->end = reinterpret_cast<void*>(endAddr - sizeof(void*));
+
+    // Notify ServerPlayer inventory so updated Shulker Box syncs to LocalPlayer and persists to world save
+    setChanged(inv, shulkerInventorySlot);
+
+    {
+        std::lock_guard lock(mMutex);
+        ++mRevision;
+    }
+    utils::Logger::info("Extracted %s from Shulker slot %d (inner #%d) -> hotbar %d",
+                        parsedExtracted.itemId.c_str(), shulkerInventorySlot, shulkerInnerSlot, destHotbarSlot);
+    return true;
 }
 
 bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {

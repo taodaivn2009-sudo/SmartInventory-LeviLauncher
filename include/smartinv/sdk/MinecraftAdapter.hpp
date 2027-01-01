@@ -30,6 +30,13 @@ public:
     [[nodiscard]] const InventoryAdapter& inventoryAdapter() const noexcept { return mInventoryAdapter; }
     [[nodiscard]] bool readBlockContextFromGameMode(void* gameMode, const void* blockPos, BlockContext& out) const;
     [[nodiscard]] bool readShulkerContentsAtSlot(int logicalSlot, modules::shulker::ShulkerContents& out) const;
+    [[nodiscard]] bool canExtractFromShulkerDirect() const noexcept;
+    [[nodiscard]] bool extractItemFromShulkerToSlot(
+        int shulkerInventorySlot,
+        int shulkerInnerSlot,
+        int destHotbarSlot,
+        int backupMainSlot,
+        std::string_view expectedItemId);
 
     // IInventoryTransactionBackend
     [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;

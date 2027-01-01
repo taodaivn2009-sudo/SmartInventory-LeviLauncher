@@ -2,6 +2,14 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.2.0] - 2027-01-01 (Pre-Release)
+
+### Added
+- **Direct Shulker Tool Extraction (Singleplayer & LAN Host)**:
+  - Verified **`ItemStack::fromTag(CompoundTag const&)`** at RVA `0x1000c358` (prologue `0xa90b7bfdd103c3ff`, post-prologue `0xaa0803f3d53bd055`) from `libminecraftpe.so` 1.26.71.1 ARM64.
+  - When Smart Auto Tool `Search Scope = 2` (`Hotbar + Main + Shulker`) and no suitable tool is found in Hotbar or Main Inventory, Smart Inventory now extracts the optimal tool directly from any Shulker Box in the player's inventory (preserving all enchantments, durability, and custom names) on the authoritative `ServerPlayer` thread, moves any existing hotbar item safely to an empty Main Inventory slot first (Zero Item Loss / Zero Duplication), removes the extracted entry from the Shulker's `Items` `ListTag`, syncs via `setContainerChanged`, and selects the hotbar slot on `LocalPlayer` with Switch Back intact.
+  - On remote multiplayer servers (where no local `ServerPlayer` exists), Inventory Shulker automatically stays in **Read Only** mode (preview + search notification only), while Smart Auto Tool (hotbar) continues working normally.
+
 ## [1.1.1] - 2027-01-01 (Pre-Release)
 
 ### Fixed

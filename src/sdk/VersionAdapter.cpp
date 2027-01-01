@@ -94,6 +94,7 @@ int locateMinecraftPhdr(dl_phdr_info* info, size_t, void* dst) {
     syms.playerNormalTick = verifyRva(info, off.playerNormalTick);
     syms.actorIsClientSide = verifyRva(info, off.actorIsClientSide);
     syms.itemStackCopyCtor = verifyRva(info, off.itemStackCopyCtor);
+    syms.itemStackFromTag = verifyRva(info, off.itemStackFromTag);
     syms.itemStackSetCount = verifyRva(info, off.itemStackSetCount);
     syms.itemStackDtor = verifyRva(info, off.itemStackDtor);
     if (off.emptyItemRva != 0) {
@@ -222,8 +223,13 @@ RuntimeCapabilities VersionAdapter::evaluateCapabilities(const ResolvedSymbols& 
         syms.itemStackDtor != nullptr &&
         syms.emptyItem != nullptr;
 
-    // Vanilla Bedrock 1.26.71.1 does not support direct Shulker write transactions (Capability B).
-    caps.canMutateShulkerDirect = false;
+    // Verified in MC 1.26.71.1 ARM64: Direct Shulker extraction in Singleplayer / LAN Host
+    // via ItemStack::fromTag (0x1000c358) + ServerPlayer NBT mutation + setContainerChanged.
+    // Remote multiplayer servers automatically fall back to Read Only when no ServerPlayer exists.
+    caps.canMutateShulkerDirect =
+        caps.canExecuteGameplaySlotTransaction &&
+        caps.canReadShulkerNbt &&
+        syms.itemStackFromTag != nullptr;
     return caps;
 }
 

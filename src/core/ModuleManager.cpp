@@ -90,13 +90,18 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
     const auto cfg = getConfig();
     if (!cfg.general.enabled) return;
 
-    // Execute any queued SmartAutoTool Main-Inventory pull safely on the server thread
+    // Execute any queued SmartAutoTool Main-Inventory or Shulker pull safely on the server thread
     PendingMainInvPull pull{};
+    PendingShulkerToolPull shulkerPull{};
     {
         std::lock_guard lock(mPullMutex);
         if (mPendingPull.active) {
             pull = mPendingPull;
             mPendingPull.active = false;
+        }
+        if (mPendingShulkerPull.active) {
+            shulkerPull = mPendingShulkerPull;
+            mPendingShulkerPull.active = false;
         }
     }
 
@@ -121,6 +126,16 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
                     mPendingSelectHotbarSlot.store(pull.toHotbarSlot, std::memory_order_release);
                 }
             }
+        }
+    } else if (shulkerPull.active && (tick <= shulkerPull.createdTick + 10)) {
+        if (mAdapter.extractItemFromShulkerToSlot(
+                shulkerPull.shulkerSlot,
+                shulkerPull.shulkerInnerSlot,
+                shulkerPull.toHotbarSlot,
+                shulkerPull.backupMainSlot,
+                shulkerPull.expectedItemId)) {
+            mShulker.onInventoryRevisionChanged(tick);
+            mPendingSelectHotbarSlot.store(shulkerPull.toHotbarSlot, std::memory_order_release);
         }
     }
 
@@ -148,8 +163,10 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
-    // If best tool is in Main Inventory (9-35) and we have an authoritative ServerPlayer,
-    // defer the slot move/swap to onServerPlayerTick for 100% server-thread safety.
+    const auto shulkerProvider = makeShulkerProvider();
+
+    // If best tool is in Main Inventory (9-35) or inside a Shulker Box and we have an authoritative
+    // ServerPlayer (Singleplayer / LAN Host), defer the slot mutation to onServerPlayerTick.
     if (cfg.autoTool.activationMode == config::AutoToolActivationMode::OnBreak &&
         cfg.autoTool.searchScope != config::AutoToolSearchScope::HotbarOnly &&
         mAdapter.hasAuthoritativeServerPlayer()) {
@@ -157,24 +174,26 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
         const auto pref = classifier.classify(block);
         const auto sel = modules::autotool::ToolSelector::selectBestTool(
             cfg.autoTool, cfg.autoRefill, snap, block, pref);
-        if (sel.shouldSwitch && sel.foundInMainInventory && inventory::isMainInventorySlot(sel.targetSlot)) {
-            int destHotbar = -1;
+
+        auto pickDestHotbar = [&]() -> int {
             for (int i = inventory::kHotbarBegin; i < inventory::kHotbarEnd; ++i) {
                 if (!cfg.isHotbarSlotProtected(i) && snap.slots[static_cast<size_t>(i)].isEmpty()) {
-                    destHotbar = i;
-                    break;
+                    return i;
                 }
             }
-            if (destHotbar < 0) {
-                int cur = snap.player.selectedHotbarSlot;
-                if (inventory::isHotbarSlot(cur) && !cfg.isHotbarSlotProtected(cur)) {
-                    destHotbar = cur;
-                }
+            int cur = snap.player.selectedHotbarSlot;
+            if (inventory::isHotbarSlot(cur) && !cfg.isHotbarSlotProtected(cur)) {
+                return cur;
             }
+            return -1;
+        };
+
+        if (sel.shouldSwitch && sel.foundInMainInventory && inventory::isMainInventorySlot(sel.targetSlot)) {
+            const int destHotbar = pickDestHotbar();
             if (destHotbar >= 0) {
                 mAutoTool.beginExternalMiningSession(snap.player.selectedHotbarSlot);
                 std::lock_guard lock(mPullMutex);
-                if (!mPendingPull.active) {
+                if (!mPendingPull.active && !mPendingShulkerPull.active) {
                     mPendingPull = PendingMainInvPull{
                         .active = true,
                         .fromMainSlot = sel.targetSlot,
@@ -184,10 +203,66 @@ void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
                 }
                 return;
             }
+        } else if (!sel.shouldSwitch && sel.targetSlot < 0 &&
+                   cfg.autoTool.searchScope == config::AutoToolSearchScope::HotbarMainAndShulker &&
+                   cfg.shulker.enabled && cfg.shulker.allowAutoToolSearch &&
+                   mAdapter.canExtractFromShulkerDirect() &&
+                   pref.primary != modules::autotool::PreferredToolKind::None &&
+                   pref.primary != modules::autotool::PreferredToolKind::Unbreakable) {
+            auto hits = mShulker.searchToolsForAutoTool(
+                cfg.shulker, snap,
+                [&](const inventory::ItemStackData& item) {
+                    return modules::autotool::ToolSelector::canItemHarvestBlock(item, pref) &&
+                           modules::autotool::ToolSelector::estimateEffectiveBreakSpeed(item, pref, block, snap.player) > 1.0f;
+                },
+                shulkerProvider);
+            if (!hits.empty()) {
+                // Pick the fastest harvestable tool across all Shulker boxes
+                size_t bestIdx = 0;
+                float bestSpeed = modules::autotool::ToolSelector::estimateEffectiveBreakSpeed(
+                    hits[0].item, pref, block, snap.player);
+                for (size_t i = 1; i < hits.size(); ++i) {
+                    float spd = modules::autotool::ToolSelector::estimateEffectiveBreakSpeed(
+                        hits[i].item, pref, block, snap.player);
+                    if (spd > bestSpeed) {
+                        bestSpeed = spd;
+                        bestIdx = i;
+                    }
+                }
+                const auto& hit = hits[bestIdx];
+                const int destHotbar = pickDestHotbar();
+                int backupMain = -1;
+                if (destHotbar >= 0 && !snap.slots[static_cast<size_t>(destHotbar)].isEmpty()) {
+                    for (int i = inventory::kMainInvEnd - 1; i >= inventory::kMainInvBegin; --i) {
+                        if (i != hit.inventorySlot && snap.slots[static_cast<size_t>(i)].isEmpty()) {
+                            backupMain = i;
+                            break;
+                        }
+                    }
+                }
+                const bool canFit = destHotbar >= 0 &&
+                                    destHotbar != hit.inventorySlot &&
+                                    (snap.slots[static_cast<size_t>(destHotbar)].isEmpty() || backupMain >= 0);
+                if (canFit) {
+                    mAutoTool.beginExternalMiningSession(snap.player.selectedHotbarSlot);
+                    std::lock_guard lock(mPullMutex);
+                    if (!mPendingPull.active && !mPendingShulkerPull.active) {
+                        mPendingShulkerPull = PendingShulkerToolPull{
+                            .active = true,
+                            .shulkerSlot = hit.inventorySlot,
+                            .shulkerInnerSlot = hit.shulkerSlot,
+                            .toHotbarSlot = destHotbar,
+                            .backupMainSlot = backupMain,
+                            .expectedItemId = hit.item.itemId,
+                            .createdTick = snap.player.tick,
+                        };
+                    }
+                    return;
+                }
+            }
         }
     }
 
-    const auto shulkerProvider = makeShulkerProvider();
     (void)mAutoTool.onStartBreakBlock(cfg, snap, block, &shulkerProvider);
 }
 
@@ -244,6 +319,7 @@ void ModuleManager::onLifecycleReset() {
     {
         std::lock_guard lock(mPullMutex);
         mPendingPull = PendingMainInvPull{};
+        mPendingShulkerPull = PendingShulkerToolPull{};
     }
     mTxManager.onLifecycleReset();
     mAutoTool.onLifecycleReset();

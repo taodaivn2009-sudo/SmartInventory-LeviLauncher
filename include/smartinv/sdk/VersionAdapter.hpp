@@ -55,6 +55,7 @@ struct VersionOffsets {
     VerifiedTarget playerNormalTick{0x0fc275d8, 0xa9016ffca9ba7bfdULL, 0xd108c3ff910003fdULL};
     VerifiedTarget actorIsClientSide{0x0f590280, 0xb4000080f940f800ULL, 0xf9411808d65f03c0ULL};
     VerifiedTarget itemStackCopyCtor{0x1000aae4, 0xf9000bf5a9bd7bfdULL, 0xf001f48897fffe11ULL};
+    VerifiedTarget itemStackFromTag{0x1000c358, 0xa90b7bfdd103c3ffULL, 0xaa0803f3d53bd055ULL};
     VerifiedTarget itemStackSetCount{0x1000e690, 0xa9047bfdd101c3ffULL, 0x2a0103f4aa0003f3ULL};
     VerifiedTarget itemStackDtor{0x100185d4, 0xf9000bf5a9bd7bfdULL, 0x91390108f001f408ULL};
     uintptr_t emptyItemRva = 0x1431b398;             // ItemStack::EMPTY_ITEM
