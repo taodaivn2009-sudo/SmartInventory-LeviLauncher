@@ -455,6 +455,72 @@ bool MinecraftAdapter::extractItemFromShulkerToSlot(
     return true;
 }
 
+void MinecraftAdapter::syncSlotsFromServerToLocal(const std::vector<int>& slots) {
+    if (slots.empty()) return;
+    void* srvPlayer = nullptr;
+    void* locPlayer = nullptr;
+    {
+        std::lock_guard lock(mMutex);
+        srvPlayer = mServerPlayer;
+        locPlayer = mLocalPlayer;
+    }
+    if (!isValidPtr(srvPlayer) || !isValidPtr(locPlayer) ||
+        !mSymbols.itemStackCopyCtor || !mSymbols.itemStackDtor) {
+        return;
+    }
+
+    const auto& off = VersionAdapter::offsets();
+    void* srvProxy = readField<void*>(srvPlayer, off.playerInventoryProxy);
+    void* locProxy = readField<void*>(locPlayer, off.playerInventoryProxy);
+    if (!isValidPtr(srvProxy) || !isValidPtr(locProxy)) return;
+
+    void* srvInv = readField<void*>(srvProxy, off.playerInventoryContainer);
+    void* locInv = readField<void*>(locProxy, off.playerInventoryContainer);
+    if (!isValidPtr(srvInv) || !isValidPtr(locInv)) return;
+
+    void* const* srvInvVt = readField<void* const*>(srvInv, 0);
+    void* const* locInvVt = readField<void* const*>(locInv, 0);
+    void* const* locPlayerVt = readField<void* const*>(locPlayer, 0);
+    if (!isValidPtr(srvInvVt) || !isValidPtr(locInvVt) || !isValidPtr(locPlayerVt)) return;
+
+    using GetItemFn = const void* (*)(void*, int);
+    using SetItemFn = void (*)(void*, int, const void*);
+    using SetOffhandFn = void (*)(void*, const void*);
+    using GetOffhandFn = const void* (*)(const void*);
+    using CopyCtorFn = void (*)(void*, const void*);
+    using DtorFn = void (*)(void*);
+
+    auto srvGetItem = reinterpret_cast<GetItemFn>(srvInvVt[0x40 / sizeof(void*)]);
+    auto locSetItem = reinterpret_cast<SetItemFn>(locInvVt[0x68 / sizeof(void*)]);
+    auto locSetOffhand = reinterpret_cast<SetOffhandFn>(locPlayerVt[0x278 / sizeof(void*)]);
+    auto getOffhand = reinterpret_cast<GetOffhandFn>(mSymbols.actorGetOffhandSlot);
+    auto copyCtor = reinterpret_cast<CopyCtorFn>(mSymbols.itemStackCopyCtor);
+    auto dtor = reinterpret_cast<DtorFn>(mSymbols.itemStackDtor);
+    if (!srvGetItem || !locSetItem) return;
+
+    struct ScopedCopy {
+        alignas(16) unsigned char buf[0x98]{};
+        DtorFn destroy = nullptr;
+        ScopedCopy(CopyCtorFn c, DtorFn d, const void* s) : destroy(d) { c(buf, s); }
+        ~ScopedCopy() { if (destroy) destroy(buf); }
+    };
+
+    for (int slot : slots) {
+        if (slot == inventory::kOffhandSlotIndex) {
+            if (!getOffhand || !locSetOffhand) continue;
+            const void* srvStack = getOffhand(srvPlayer);
+            if (!isValidPtr(srvStack)) continue;
+            ScopedCopy copy(copyCtor, dtor, srvStack);
+            locSetOffhand(locPlayer, copy.buf);
+        } else if (slot >= 0 && slot < inventory::kTotalPlayerSlots) {
+            const void* srvStack = srvGetItem(srvInv, slot);
+            if (!isValidPtr(srvStack)) continue;
+            ScopedCopy copy(copyCtor, dtor, srvStack);
+            locSetItem(locInv, slot, copy.buf);
+        }
+    }
+}
+
 bool MinecraftAdapter::executeOperation(const inventory::SlotOperation& op) {
     if (!canExecuteSlotOperation(op)) {
         return false;

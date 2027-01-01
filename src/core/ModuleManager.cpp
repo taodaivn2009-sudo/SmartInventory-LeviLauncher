@@ -44,6 +44,20 @@ void ModuleManager::onPlayerTick(uint64_t tick) {
     mCurrentTick = tick;
     if (!cfg.general.enabled) return;
 
+    // Immediately mirror authoritative ServerPlayer slot updates to LocalPlayer (0-tick visual sync)
+    {
+        std::vector<int> syncSlots;
+        {
+            std::lock_guard lock(mPullMutex);
+            if (!mPendingClientSyncSlots.empty()) {
+                syncSlots.swap(mPendingClientSyncSlots);
+            }
+        }
+        if (!syncSlots.empty()) {
+            mAdapter.syncSlotsFromServerToLocal(syncSlots);
+        }
+    }
+
     inventory::InventorySnapshot snap{};
     if (!mAdapter.readAuthoritativeSnapshot(snap)) return;
 
@@ -123,6 +137,11 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
                           inventory::ActionSource::SmartAutoTool,
                           inventory::ActionPriority::SmartAutoTool);
                 if (moveRes.success) {
+                    {
+                        std::lock_guard lock(mPullMutex);
+                        mPendingClientSyncSlots.push_back(pull.fromMainSlot);
+                        mPendingClientSyncSlots.push_back(pull.toHotbarSlot);
+                    }
                     mPendingSelectHotbarSlot.store(pull.toHotbarSlot, std::memory_order_release);
                 }
             }
@@ -135,6 +154,14 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
                 shulkerPull.backupMainSlot,
                 shulkerPull.expectedItemId)) {
             mShulker.onInventoryRevisionChanged(tick);
+            {
+                std::lock_guard lock(mPullMutex);
+                mPendingClientSyncSlots.push_back(shulkerPull.shulkerSlot);
+                mPendingClientSyncSlots.push_back(shulkerPull.toHotbarSlot);
+                if (shulkerPull.backupMainSlot >= 0) {
+                    mPendingClientSyncSlots.push_back(shulkerPull.backupMainSlot);
+                }
+            }
             mPendingSelectHotbarSlot.store(shulkerPull.toHotbarSlot, std::memory_order_release);
         }
     }
@@ -147,7 +174,8 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
 
     modules::autorefill::SmartAutoRefill::ShulkerRefillFallback shulkerFallback{};
     if (cfg.shulker.enabled && mAdapter.canExtractFromShulkerDirect()) {
-        shulkerFallback = [this, tick](
+        const bool dbg = cfg.general.debugLogging;
+        shulkerFallback = [this, tick, dbg](
             const modules::autorefill::AutoRefillConfig& arCfg,
             const inventory::InventorySnapshot& curSnap,
             inventory::HandType hand,
@@ -182,7 +210,7 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
 
             const auto& pool = !level1.empty() ? level1 : level2;
             if (pool.empty()) {
-                if (shulkerCount > 0) {
+                if (dbg && shulkerCount > 0) {
                     mEventBus.emitNotification(events::NotificationEvent{
                         .severity = events::NotificationEvent::Severity::Info,
                         .title = "Auto Refill (Shulker)",
@@ -215,20 +243,30 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
             if (mAdapter.extractItemFromShulkerToSlot(
                     shulkerSlot, innerSlot, handSlot, backupMain, best->item.itemId, &extractErr)) {
                 mShulker.onInventoryRevisionChanged(tick);
+                {
+                    std::lock_guard lock(mPullMutex);
+                    mPendingClientSyncSlots.push_back(shulkerSlot);
+                    mPendingClientSyncSlots.push_back(handSlot);
+                    if (backupMain >= 0) {
+                        mPendingClientSyncSlots.push_back(backupMain);
+                    }
+                }
                 return true;
             }
-            mEventBus.emitNotification(events::NotificationEvent{
-                .severity = events::NotificationEvent::Severity::Warning,
-                .title = "Auto Refill (Shulker)",
-                .message = "Extract failed: " + (extractErr.empty() ? "unknown" : extractErr),
-                .playWarningSound = false,
-            });
+            if (dbg) {
+                mEventBus.emitNotification(events::NotificationEvent{
+                    .severity = events::NotificationEvent::Severity::Warning,
+                    .title = "Auto Refill (Shulker)",
+                    .message = "Extract failed: " + (extractErr.empty() ? "unknown" : extractErr),
+                    .playWarningSound = false,
+                });
+            }
             return false;
         };
     }
 
     std::lock_guard lock(mRefillMutex);
-    (void)mAutoRefill.onTick(
+    const auto report = mAutoRefill.onTick(
         cfg.autoRefill,
         snap,
         [this, tick](inventory::InventorySnapshot& fresh) {
@@ -237,6 +275,15 @@ void ModuleManager::onServerPlayerTick(uint64_t tick) {
             return true;
         },
         shulkerFallback);
+    if (report.mainhandActed || report.offhandActed) {
+        std::lock_guard pullLock(mPullMutex);
+        if (report.mainhandActed) {
+            mPendingClientSyncSlots.push_back(snap.player.selectedHotbarSlot);
+        }
+        if (report.offhandActed) {
+            mPendingClientSyncSlots.push_back(inventory::kOffhandSlotIndex);
+        }
+    }
 }
 
 void ModuleManager::onStartDestroyBlock(const sdk::BlockContext& block) {
@@ -403,6 +450,7 @@ void ModuleManager::onLifecycleReset() {
         std::lock_guard lock(mPullMutex);
         mPendingPull = PendingMainInvPull{};
         mPendingShulkerPull = PendingShulkerToolPull{};
+        mPendingClientSyncSlots.clear();
     }
     mTxManager.onLifecycleReset();
     mAutoTool.onLifecycleReset();

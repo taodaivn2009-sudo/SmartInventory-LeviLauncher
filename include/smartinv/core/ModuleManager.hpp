@@ -74,6 +74,7 @@ private:
 
     PendingMainInvPull mPendingPull{};
     PendingShulkerToolPull mPendingShulkerPull{};
+    std::vector<int> mPendingClientSyncSlots;
     std::atomic<int> mPendingSelectHotbarSlot{-1};
     uint64_t mCurrentTick = 0;
     int mLastObservedHotbarSlot = -1;

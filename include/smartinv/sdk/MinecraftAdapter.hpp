@@ -38,6 +38,7 @@ public:
         int backupMainSlot,
         std::string_view expectedItemId,
         std::string* outError = nullptr);
+    void syncSlotsFromServerToLocal(const std::vector<int>& slots);
 
     // IInventoryTransactionBackend
     [[nodiscard]] bool canSelectHotbarSlot() const noexcept override;

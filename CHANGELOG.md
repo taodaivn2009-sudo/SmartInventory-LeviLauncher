@@ -2,6 +2,12 @@
 
 All notable changes to **Smart Inventory** are documented in this file.
 
+## [1.3.3] - 2027-01-01 (Pre-Release)
+
+### Fixed
+- **Instant Client Visual Sync After Shulker & Auto Refill Mutations (`MinecraftAdapter::syncSlotsFromServerToLocal`)**: In `v1.3.2` runtime video testing, Shulker Auto Refill already extracted `Dirt x2` and `Dirt x25` accurately on `ServerPlayer` (zero loss, zero duplication, `preferSmallestStack` working), but `LocalPlayer`'s hotbar stayed visually empty until the player switched slots and triggered a server inventory flush. `ModuleManager::onPlayerTick` now immediately mirrors the authoritative `ServerPlayer` slots (`destSlot`, `shulkerSlot`, `backupMainSlot`, `offhand`) to `LocalPlayer` on the very next client tick (<= 50 ms) for instant visual refill.
+- Gated Shulker diagnostic HUD toasts behind `debugLogging` to keep normal gameplay HUD clean.
+
 ## [1.3.2] - 2027-01-01 (Pre-Release)
 
 ### Fixed & Diagnostics
