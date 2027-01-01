@@ -137,7 +137,6 @@ struct ResolvedSymbols {
     void* itemGetDescriptionId = nullptr;
     void* nbtTreeFind = nullptr;
     void* itemStackFromTag = nullptr;
-    void* itemStackDtor = nullptr;
     void* gameModeStartDestroyBlock = nullptr;
     void* gameModeContinueDestroyBlock = nullptr;
     void* gameModeStopDestroyBlock = nullptr;
